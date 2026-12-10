@@ -20,6 +20,8 @@ public class Coin: Sounds
         coinValue = Mathf.Max(0, value);
         trainingCoin = true;
         trainingCollected = callback;
+        var sprite = GetComponent<SpriteRenderer>();
+        if (sprite != null) sprite.sortingOrder = Mathf.Max(1, sprite.sortingOrder);
         rb = GetComponent<Rigidbody2D>();
         if (rb != null) Stop();
     }

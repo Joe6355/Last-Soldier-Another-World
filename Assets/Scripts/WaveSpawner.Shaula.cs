@@ -13,7 +13,8 @@ public partial class WaveSpawner
     private ShaulaBoss shaula;
     private bool shaulaDefeated;
     public ShaulaBoss Shaula => shaula;
-    private bool IsShaulaWave => !crimsonArena && (currentWaveIndex == 19 || IsFinalBossWave);
+    public Sprite WeeklyPortrait => shaulaPrefab != null ? shaulaPrefab.Portrait : null;
+    private bool IsShaulaWave => !crimsonArena && (currentWaveIndex == 19 || IsFinalBossWave || IsVeteranSortie);
 
     private IEnumerator ActivateShaula()
     {
@@ -31,16 +32,17 @@ public partial class WaveSpawner
         Vector3 position = zone.center + new Vector3(0, 3, 0);
         position.z = 0;
         shaula = Instantiate(shaulaPrefab, position, Quaternion.identity);
-        shaula.name = IsFinalBossWave ? "ShaulaWave25" : "ShaulaWave20";
-        shaula.Configure(this, HealthMultiplier, DamageMultiplier, MovementMultiplier, ProjectileSpeedMultiplier,
+        shaula.name = IsVeteranSortie ? "ShaulaRift" : IsFinalBossWave ? "ShaulaWave25" : "ShaulaWave20";
+        shaula.Configure(this, IsVeteranSortie ? 1.5f : HealthMultiplier, IsVeteranSortie ? 1.25f : DamageMultiplier, MovementMultiplier, ProjectileSpeedMultiplier,
             shaulaHealthPanel, shaulaHealthFill, shaulaTailFill, shaulaTitle, shaulaState);
         shaula.gameObject.SetActive(true);
         return true;
     }
     public void NotifyShaulaDefeated(ShaulaBoss boss)
     {
-        if (boss == shaula && IsShaulaWave && isWaveActive && boss.VictoryAwarded)
-            shaulaDefeated = true;
+        if (boss != shaula || !IsShaulaWave || !isWaveActive || !boss.VictoryAwarded) return;
+        shaulaDefeated = true;
+        if (IsVeteranSortie) FinishSortie();
     }
     private void HideShaula()
     {

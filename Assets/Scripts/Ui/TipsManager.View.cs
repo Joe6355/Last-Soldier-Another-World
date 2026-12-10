@@ -103,6 +103,15 @@ public partial class TipsManager
         skipText.text = "Пропустить";
         guideSkipButton.onClick.AddListener(SkipGuide);
         GuideBorder(guideSkipButton.GetComponent<RectTransform>(), new Color32(106, 131, 106, 255), 1f);
+#if LAST_SOLDIER_RUSTORE
+        cardImage.color = new Color32(29, 46, 42, 250);
+        guideTitleText.color = GuideGold;
+        guideBodyText.color = GuideCream;
+        guideCounterText.color = new Color32(186, 199, 176, 255);
+        RuStoreMenu.Frame(guideCard);
+        RuStoreMenu.Frame(guideActionButton.transform);
+        RuStoreMenu.Frame(guideSkipButton.transform);
+#endif
         Canvas.ForceUpdateCanvases();
         UpdateGuideGeometry(true);
         guideRoot.gameObject.SetActive(false);

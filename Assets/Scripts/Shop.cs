@@ -30,7 +30,7 @@ public class Shop : Sounds
     [SerializeField] private Button bonusVideoButton;
     [SerializeField] private TextMeshProUGUI bonusRewardText;
     [SerializeField] private TextMeshProUGUI bonusStatusText;
-    [SerializeField, Min(1)] private int videoCoinsReward = 500;
+    [SerializeField, Min(1)] private int videoCoinsReward = 1000;
     private string bonusMessage = "Награда за полный просмотр видео";
 
     [Header("Достижения")]
@@ -322,6 +322,10 @@ public class Shop : Sounds
             };
             view.ButtonText = view.Button.GetComponentInChildren<TextMeshProUGUI>();
             view.Button.onClick.AddListener(() => ClaimAchievement(index));
+#if LAST_SOLDIER_RUSTORE
+            RuStoreMenu.Frame(card.transform);
+            RuStoreMenu.Frame(view.Button.transform);
+#endif
             achievementViews.Add(view);
             GameLocalization.Register(card);
         }

@@ -55,8 +55,10 @@ public partial class WaveSpawner
         pairedHudSafeArea = Screen.safeArea; pairedHudParentSize = parent.rect.size;
         pairedHudFinalWave = IsFinalBossWave;
         pairedHudInterfaceScale = interfaceScale;
+#if !LAST_SOLDIER_RUSTORE
         float bottom = Screen.height > 0 ? Screen.safeArea.yMin / Screen.height * parent.rect.height : 0;
         float center = Screen.width > 0 ? (Screen.safeArea.center.x / Screen.width - .5f) * parent.rect.width : 0;
+#endif
         float safeWidth = Screen.width > 0 ? Screen.safeArea.width / Screen.width * parent.rect.width : parent.rect.width;
         float scale = Mathf.Min(interfaceScale, safeWidth * .5f / 260f);
         float shaulaOffset = IsFinalBossWave && shaulaHealthPanel != null
@@ -65,8 +67,13 @@ public partial class WaveSpawner
         void Place(GameObject panel, int row)
         {
             if (panel == null || !(panel.transform is RectTransform rect)) return;
+            float offset = shaulaOffset + row * 42 * scale;
+#if LAST_SOLDIER_RUSTORE
+            RuStoreMenu.PlaceBossHud(rect, offset);
+#else
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
-            rect.anchoredPosition = new Vector2(center, bottom + 12 + shaulaOffset + row * 42 * scale);
+            rect.anchoredPosition = new Vector2(center, bottom + 12 + offset);
+#endif
             rect.sizeDelta = new Vector2(260, 36);
             rect.localScale = new Vector3(scale, scale, 1);
         }

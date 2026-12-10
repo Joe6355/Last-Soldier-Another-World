@@ -192,6 +192,16 @@ public sealed partial class GameProgress : MonoBehaviour
         try
         {
             SavesYG data = JsonUtility.FromJson<SavesYG>(json);
+            // RuStore 1.1.5 saved -1 as an empty sortie result. Other negative values still invalidate a save.
+            if (data != null && ValidList(data.intKeys, data.intValues))
+            {
+                int index = data.intKeys.IndexOf(WaveSpawner.SortieClearCoinsKey);
+                if (index >= 0 && data.intValues[index] == -1)
+                {
+                    data.intKeys.RemoveAt(index);
+                    data.intValues.RemoveAt(index);
+                }
+            }
             return IsValid(data, id) ? data : null;
         }
         catch (ArgumentException) { return null; }

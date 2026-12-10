@@ -54,7 +54,7 @@ public class Stats : MonoBehaviour
     public enum AchievementMetric
     {
         Kills, Slimes, Skeletons, Elite, Bosses, SlimeBosses, Assassins, Waves,
-        ShopPacks, Upgrades, Shotgun, Automatic, Potions, Outposts, Altar, Barrels
+        ShopPacks, Upgrades, Shotgun, Automatic, Potions, Outposts, Altar, Barrels, RiftCrystals, GarrisonMissions, WeeklyWins
     }
 
     public sealed class Achievement
@@ -120,7 +120,15 @@ public class Stats : MonoBehaviour
         new Achievement("Расширение гарнизона", "Захватить 5 аванпостов", AchievementMetric.Outposts, 5, 350),
         new Achievement("Хозяин арены", "Захватить 25 аванпостов", AchievementMetric.Outposts, 25, 1000),
         new Achievement("Благословение", "Восстановить здоровье у алтаря", AchievementMetric.Altar, 1, 150),
-        new Achievement("Взрывной характер", "Взорвать 10 бочек", AchievementMetric.Barrels, 10, 400)
+        new Achievement("Взрывной характер", "Взорвать 10 бочек", AchievementMetric.Barrels, 10, 400),
+#if LAST_SOLDIER_RUSTORE
+        new Achievement("Осколок разлома", "Разбить первый кристалл", AchievementMetric.RiftCrystals, 1, 50),
+        new Achievement("Кристаллобой", "Разбить 12 кристаллов", AchievementMetric.RiftCrystals, 12, 250),
+        new Achievement("По следам обоза", "Завершить вылазку «Пропавший обоз»", AchievementMetric.GarrisonMissions, 2, 200),
+        new Achievement("Хранитель огня", "Завершить вылазку «Последний огонь»", AchievementMetric.GarrisonMissions, 3, 300),
+        new Achievement("Вызов принят", "Победить босса недели", AchievementMetric.WeeklyWins, 1, 400),
+        new Achievement("Три поединка", "Трижды победить босса недели", AchievementMetric.WeeklyWins, 3, 750)
+#endif
     });
 
     public event Action AchievementsChanged;
@@ -133,6 +141,10 @@ public class Stats : MonoBehaviour
             case AchievementMetric.Elite: return countElitEnemyDead;
             case AchievementMetric.Bosses: return countBossDead;
             case AchievementMetric.Waves: return completedWaves;
+            case AchievementMetric.GarrisonMissions: return WaveSpawner.ClearedSorties;
+            case AchievementMetric.RiftCrystals:
+                // A cleared Breach proves at least three breaks even on a pre-counter save.
+                return Mathf.Max(WaveSpawner.ClearedSorties >= 1 ? 3 : 0, PlayerPrefs.GetInt("Achievement.RiftCrystals", 0));
             case AchievementMetric.Shotgun: return (PlayerPrefs.GetInt("Achievement.Weapons", 0) & 1) != 0 ? 1 : 0;
             case AchievementMetric.Automatic: return (PlayerPrefs.GetInt("Achievement.Weapons", 0) & 2) != 0 ? 1 : 0;
             default: return Mathf.Max(0, PlayerPrefs.GetInt("Achievement." + metric, 0));
@@ -175,6 +187,7 @@ public class Stats : MonoBehaviour
             case AchievementMetric.ShopPacks: case AchievementMetric.Upgrades:
             case AchievementMetric.Potions: case AchievementMetric.Outposts:
             case AchievementMetric.Altar: case AchievementMetric.Barrels:
+            case AchievementMetric.RiftCrystals: case AchievementMetric.WeeklyWins:
                 PlayerPrefs.SetInt("Achievement." + metric,
                     (int)Math.Min(int.MaxValue, (long)AchievementProgress(metric) + amount));
                 GameProgress.RequestSave();

@@ -83,17 +83,7 @@ public class Portal : Sounds
             if (originArena != null) originArena.AbandonRun();
             if (destinationArena != null && WaveSpawner.ActiveArena != null && WaveSpawner.ActiveArena != destinationArena)
                 WaveSpawner.ActiveArena.AbandonRun();
-            Vector3 newPosition = linkedPortal.position + (Vector3)offset;
-            Vector3 delta = newPosition - other.transform.position;
-            other.transform.position = newPosition;
-            var body = other.GetComponent<Rigidbody2D>();
-            if (body != null) { body.position = newPosition; body.velocity = Vector2.zero; }
-            var camera = FindObjectOfType<Cinemachine.CinemachineVirtualCamera>();
-            if (camera != null)
-            {
-                camera.OnTargetObjectWarped(other.transform, delta);
-                camera.PreviousStateIsValid = false;
-            }
+            MoveTraveller(other.transform);
             TipsManager.ReportPortal(this);
             // Play on the traveller after the camera warp.
             if (sounds != null && sounds.Length > 1)
@@ -101,6 +91,21 @@ public class Portal : Sounds
 
             // Запоминаем время, когда телепорт произошёл
             lastTeleportTime = Time.time;
+        }
+    }
+
+    public void MoveTraveller(Transform traveller)
+    {
+        Vector3 position = linkedPortal.position + (Vector3)offset;
+        Vector3 delta = position - traveller.position;
+        traveller.position = position;
+        var body = traveller.GetComponent<Rigidbody2D>();
+        if (body != null) { body.position = position; body.velocity = Vector2.zero; }
+        var camera = FindObjectOfType<Cinemachine.CinemachineVirtualCamera>();
+        if (camera != null)
+        {
+            camera.OnTargetObjectWarped(traveller, delta);
+            camera.PreviousStateIsValid = false;
         }
     }
 }

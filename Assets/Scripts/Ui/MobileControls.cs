@@ -52,7 +52,15 @@ public class MobileControls : MonoBehaviour
     private Vector2 lastMovementDirection = Vector2.down;
     private Vector2 lastFacingDirection = Vector2.down;
     private float shotFacingUntil;
-    private float nextAimSearch, controlSize = 1f, controlOpacity = .82f;
+#if LAST_SOLDIER_RUSTORE
+    private const float DefaultControlSize = .90f;
+    private bool controlsReturnToSettings;
+    private RectTransform ammoRow;
+    private bool? showingPatrolControls;
+#else
+    private const float DefaultControlSize = 1f;
+#endif
+    private float nextAimSearch, controlSize = DefaultControlSize, controlOpacity = .82f;
     private bool shieldLatched, editingLayout, initialized;
 #if LAST_SOLDIER_RUSTORE
     private Canvas statusCanvas;
@@ -250,7 +258,7 @@ public class MobileControls : MonoBehaviour
         finishLayoutButton.onClick.AddListener(() => EndLayoutEdit(true));
         cancelLayoutButton.onClick.AddListener(() => EndLayoutEdit(false));
         resetLayoutButton.onClick.AddListener(ResetLayout);
-        controlSize = Mathf.Clamp(UnityEngine.PlayerPrefs.GetFloat(PreferencePrefix + "Size", 1f), .8f, 1.25f);
+        controlSize = Mathf.Clamp(UnityEngine.PlayerPrefs.GetFloat(PreferencePrefix + "Size", DefaultControlSize), .8f, 1.25f);
         controlOpacity = Mathf.Clamp(UnityEngine.PlayerPrefs.GetFloat(PreferencePrefix + "Opacity", .82f), .45f, 1f);
         sizeSlider.SetValueWithoutNotify(controlSize); opacitySlider.SetValueWithoutNotify(controlOpacity);
         sizeSlider.onValueChanged.AddListener(SetControlSize);
@@ -258,10 +266,41 @@ public class MobileControls : MonoBehaviour
         initialized = true;
 #if LAST_SOLDIER_RUSTORE
         RuStoreMenu.ConfigureControlsSettings(controlsSettingsPanel);
+        StyleCombatControls();
 #endif
         RefreshLayout();
         ApplySavedLayout(); ApplyAppearance();
     }
+#if LAST_SOLDIER_RUSTORE
+    private void StyleCombatControls()
+    {
+        var ink = new Color32(22, 42, 39, 245);
+        foreach (var button in new[] { pauseButton, utilityButton, modeButton })
+        {
+            button.image.sprite = null;
+            button.image.type = Image.Type.Simple;
+            button.image.color = ink;
+            RuStoreMenu.Frame(button.transform);
+        }
+        RuStoreMenu.StyleCombatStatus(combatStatus);
+        RuStoreMenu.Frame(wallet);
+        RuStoreMenu.Frame(utilitiesPanel.transform);
+        RuStoreMenu.Frame(aim.transform, true);
+        RuStoreMenu.Frame(shield.transform, true);
+        RuStoreMenu.Frame(dashButton.transform, true);
+        RuStoreMenu.Frame(healButton.transform, true);
+        RuStoreMenu.Frame(movement.transform.Find("FloatingBase"), true);
+        foreach (var slot in directArrowButtons) RuStoreMenu.Frame(slot.transform);
+        RuStoreMenu.StyleFieldActions(pauseButton, utilityButton);
+        aim.GetComponent<Image>().color = GoldColor;
+        aim.transform.Find("Caption").GetComponent<TMP_Text>().color = new Color32(18, 35, 32, 255);
+        dashButton.image.color = healButton.image.color = ink;
+        var modeRect = (RectTransform)modeButton.transform;
+        modeRect.sizeDelta = new Vector2(modeRect.sizeDelta.x, 54f);
+        ammoRow = (RectTransform)directArrowButtons[0].transform.parent;
+        ammoRow.anchorMin = ammoRow.anchorMax = modeRect.anchorMin = modeRect.anchorMax = new Vector2(.55f, 0);
+    }
+#endif
     private void OnEnable() => YG2.onPauseGame += OnSdkPause;
     private void OnDisable()
     {
@@ -272,8 +311,8 @@ public class MobileControls : MonoBehaviour
     {
         RefreshLayout();
         if (!CanControl) return;
-        if (shield.ConsumePress()) shieldLatched = !shieldLatched && player.ShieldValue > 0f;
-        if (shieldLatched && player.ShieldValue <= 0f) shieldLatched = false;
+        if (shield.ConsumePress() && !WaveSpawner.WeeklyBlocks(TipsManager.GuideAction.Shield)) shieldLatched = !shieldLatched && player.ShieldValue > 0f;
+        if (shieldLatched && (player.ShieldValue <= 0f || WaveSpawner.WeeklyBlocks(TipsManager.GuideAction.Shield))) shieldLatched = false;
         if (displayedShieldLatched != shieldLatched)
         {
             displayedShieldLatched = shieldLatched;
@@ -342,9 +381,22 @@ public class MobileControls : MonoBehaviour
             interactionLabelReady = true; displayedMerchant = merchant;
             interactLabel.text = merchant ? "Торговец" : "Открыть сундук";
         }
+#if LAST_SOLDIER_RUSTORE
+        bool patrol = !editingLayout && TipsManager.IsFirstPatrolActive;
+        if (showingPatrolControls != patrol)
+        {
+            showingPatrolControls = patrol;
+            ammoRow?.gameObject.SetActive(!patrol);
+            modeButton.gameObject.SetActive(!patrol);
+            shield.gameObject.SetActive(!patrol);
+            healButton.gameObject.SetActive(!patrol);
+            utilityButton.gameObject.SetActive(!patrol);
+            if (patrol) utilitiesPanel.SetActive(false);
+        }
+#endif
         if (!active) return;
-        dashButton.interactable = player.CanDash;
-        healButton.interactable = player.PotionCount > 0 && player.hp < player.maxHp;
+        dashButton.interactable = player.CanDash && !WaveSpawner.WeeklyBlocks(TipsManager.GuideAction.Dash);
+        healButton.interactable = player.PotionCount > 0 && player.hp < player.maxHp && !WaveSpawner.WeeklyBlocks(TipsManager.GuideAction.Heal);
         if (mirrorButton != null) mirrorButton.interactable = player.MirrorCount > 0;
         var bow = player.crossbowController;
         for (int i = 0; i < directArrowCounts.Length; i++)
@@ -406,7 +458,7 @@ public class MobileControls : MonoBehaviour
             combatStatus.SetSiblingIndex(touch ? statusHome.GetSiblingIndex() : statusSiblingIndex);
         }
         combatStatus.pivot = touch ? new Vector2(0, 1) : statusPivot;
-        float scale = touch ? hudScale * 1.35f : hudScale;
+        float scale = hudScale;
         if (previewStatusReferenceWidth > 0f && previewWidth > 0f) scale *= previewWidth / previewStatusReferenceWidth;
         combatStatus.localScale = new Vector3(statusScale.x * scale, statusScale.y * scale, statusScale.z);
         if (!touch) combatStatus.anchoredPosition = statusPosition;
@@ -543,10 +595,12 @@ public class MobileControls : MonoBehaviour
         enemy = null; point = Vector2.zero;
         if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) return false;
         enemy = ArrowDef.FindEnemy(collider);
+        if (enemy == null && collider.TryGetComponent<ArenaFeature>(out var feature) && feature.IsRiftTarget)
+            enemy = feature;
         if (enemy == null || !enemy.isActiveAndEnabled || enemy is SlimeBoss boss && !boss.IsAlive) return false;
         if (enemy is ShaulaBoss shaula && !shaula.IsAlive || enemy is ShaulaHitZone zone && !zone.IsAlive) return false;
         var bow = player != null ? player.crossbowController : null;
-        if (bow != null && !ArrowDef.CanDamageEnemy(enemy, bow.arrowPrefabs[bow.SelectedArrowIndex].GetComponent<ArrowDef>().IsHoly)) return false;
+        if (bow != null && !(enemy is ArenaFeature) && !ArrowDef.CanDamageEnemy(enemy, bow.arrowPrefabs[bow.SelectedArrowIndex].GetComponent<ArrowDef>().IsHoly)) return false;
         point = collider.bounds.center;
         float distance = (point - origin).sqrMagnitude;
         if (distance < .0001f || distance > searchRadius * searchRadius) return false;
@@ -575,13 +629,18 @@ public class MobileControls : MonoBehaviour
     private void OpenControlsFromPause()
     {
         if (!UseTouch || !gameUi.IsMenuOpen) return;
+#if !LAST_SOLDIER_RUSTORE
         gameUi.ShowSettings();
+#endif
         OpenControlsSettings();
     }
 
     public void OpenControlsSettings()
     {
-        if (!UseTouch || !IsMenuPreview && (!gameUi.IsMenuOpen || !gameSettingsPanel.activeInHierarchy)) return;
+        if (!UseTouch || !IsMenuPreview && (!gameUi.IsMenuOpen || !gameMenuPanel.activeInHierarchy)) return;
+#if LAST_SOLDIER_RUSTORE
+        controlsReturnToSettings = !IsMenuPreview && gameSettingsPanel.activeInHierarchy;
+#endif
         ResetInput(); controlsSettingsPanel.SetActive(true);
         controlsSettingsDialog.SetActive(true); settingsBackdrop.SetActive(true); layoutToolbar.SetActive(false);
         if (!IsMenuPreview) { gameSettingsPanel.SetActive(false); gameMenuPanel.SetActive(false); }
@@ -600,7 +659,14 @@ public class MobileControls : MonoBehaviour
         }
 #endif
         if (wasOpen && gameUi.IsMenuOpen)
-        { gameMenuPanel.SetActive(true); gameSettingsPanel.SetActive(true); }
+        {
+            gameMenuPanel.SetActive(true);
+#if LAST_SOLDIER_RUSTORE
+            gameSettingsPanel.SetActive(controlsReturnToSettings);
+#else
+            gameSettingsPanel.SetActive(true);
+#endif
+        }
     }
     public void BeginLayoutEdit()
     {
@@ -712,7 +778,7 @@ public class MobileControls : MonoBehaviour
         string key = PreferencePrefix + rect.name;
         var area = LayoutArea(rect).rect;
         rect.anchoredPosition = UnityEngine.PlayerPrefs.HasKey(key + ".X")
-            ? new Vector2(UnityEngine.PlayerPrefs.GetFloat(key + ".X") * area.width,
+            ? new Vector2((UnityEngine.PlayerPrefs.GetFloat(key + ".X") + SavedAnchorOffset(rect)) * area.width,
                 UnityEngine.PlayerPrefs.GetFloat(key + ".Y") * area.height)
             : defaultPosition;
     }
@@ -723,10 +789,32 @@ public class MobileControls : MonoBehaviour
         {
             var rect = editableControls[i];
             if (UsesInterfaceScale(rect) && !UseTouch) continue;
-            LoadPosition(rect, defaultPositions[i]);
+            LoadPosition(rect, DefaultPosition(i));
             if (!UsesInterfaceScale(rect)) rect.localScale = Vector3.one * controlSize;
             ClampControl(rect);
         }
+    }
+    private Vector2 DefaultPosition(int index)
+    {
+#if LAST_SOLDIER_RUSTORE
+        // Keep the field ahead of the player clear. Saved positions still take precedence.
+        var control = editableControls[index];
+        if (control == ammoRow)
+            return new Vector2(0, 54f);
+        if (control == modeButton.transform)
+            return new Vector2(0, 135f);
+        if (control == interactButton.transform)
+            return new Vector2(0, 220f);
+#endif
+        return defaultPositions[index];
+    }
+    private float SavedAnchorOffset(RectTransform rect)
+    {
+#if LAST_SOLDIER_RUSTORE
+        // The on-disk layout measures these two controls from the right edge on all versions.
+        if (rect == ammoRow || rect == modeButton.transform) return 1f - rect.anchorMin.x;
+#endif
+        return 0f;
     }
     private void SaveLayout()
     {
@@ -737,7 +825,7 @@ public class MobileControls : MonoBehaviour
             if (UsesInterfaceScale(rect) && editSnapshot != null && rect.anchoredPosition == editSnapshot[i]) continue;
             string key = PreferencePrefix + rect.name;
             var area = LayoutArea(rect).rect;
-            UnityEngine.PlayerPrefs.SetFloat(key + ".X", rect.anchoredPosition.x / Mathf.Max(1f, area.width));
+            UnityEngine.PlayerPrefs.SetFloat(key + ".X", rect.anchoredPosition.x / Mathf.Max(1f, area.width) - SavedAnchorOffset(rect));
             UnityEngine.PlayerPrefs.SetFloat(key + ".Y", rect.anchoredPosition.y / Mathf.Max(1f, area.height));
         }
         UnityEngine.PlayerPrefs.Save();
@@ -746,7 +834,7 @@ public class MobileControls : MonoBehaviour
     {
         for (int i = 0; i < editableControls.Length; i++)
         {
-            editableControls[i].anchoredPosition = defaultPositions[i]; ClampControl(editableControls[i]);
+            editableControls[i].anchoredPosition = DefaultPosition(i); ClampControl(editableControls[i]);
             if (!editingLayout)
             {
                 string key = PreferencePrefix + editableControls[i].name;
@@ -757,7 +845,7 @@ public class MobileControls : MonoBehaviour
     }
     public void ResetControls()
     {
-        controlSize = 1f; controlOpacity = .82f;
+        controlSize = DefaultControlSize; controlOpacity = .82f;
         sizeSlider.SetValueWithoutNotify(controlSize); opacitySlider.SetValueWithoutNotify(controlOpacity);
         ApplyAppearance(); ResetLayout(); SaveAppearance();
     }

@@ -14,6 +14,11 @@ using UnityEngine.SceneManagement;
 public static class ShaulaChecks
 {
     const string Flag = "LastSoldier.ShaulaChecks";
+#if LAST_SOLDIER_RUSTORE
+    const int Wave20Coins = 2000;
+#else
+    const int Wave20Coins = 1000;
+#endif
     const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static readonly List<string> checks = new List<string>();
     static int phase, frame, sample, bossesBefore, wavesBefore, coinsBefore, potionsBefore, arrowsBefore;
@@ -93,7 +98,7 @@ public static class ShaulaChecks
                     Check(wave.CurrentWaveNumber == 20 && wave.ActiveEnemyCount == 0, "Wave 20 follows the dedicated encounter path");
                     Check(!Get<GameObject>(wave, "bossWave10").activeSelf && !Get<GameObject>(wave, "bossWave15").activeSelf, "Earlier bosses remain dormant");
                     Check(Get<ShaulaBoss>(WaveSpawner.FindArena(true), "shaulaPrefab") == null, "Red paired waves are unchanged");
-                    Check(Get<GameObject>(wave, "shaulaHealthPanel").activeSelf, "Named bottom health panel is visible");
+                    Check(Get<GameObject>(wave, "shaulaHealthPanel").activeSelf, "Named boss health panel is visible");
                     Check(Get<bool>(boss, "rigReady"), "The articulated presentation starts with the encounter");
                     var parts = Get<Sprite[]>(boss, "rigParts");
                     Check(parts.Length == 9 && parts.All(s => s != null) && parts.Distinct().Count() == 9, "Nine distinct measured sprite parts are assigned");
@@ -114,8 +119,13 @@ public static class ShaulaChecks
                     Check(Mathf.Max(bounds.size.x, bounds.size.y) / heroHeight > 5.5f, "The assembled adult silhouette retains its giant size");
                     Check(boss.GetComponentsInChildren<SpriteRenderer>().All(r => r.sortingOrder < heroSprite.sortingOrder), "Every limb stays behind the hero during overlap");
                     var hudRect = Get<GameObject>(wave, "shaulaHealthPanel").GetComponent<RectTransform>();
+#if LAST_SOLDIER_RUSTORE
+                    Check(hudRect.anchorMax.y <= .84f && hudRect.anchorMin.y > .5f && hudRect.pivot.y == 1f, "Boss health uses the upper playfield below the mission objective");
+                    Check(hudRect.sizeDelta.y == 76, "The Android boss HUD retains its compact height");
+#else
                     Check(hudRect.anchorMin.y == 0 && hudRect.anchorMax.y == 0 && hudRect.anchoredPosition.y > 0, "Boss health is anchored inside the bottom of the screen");
                     Check(hudRect.anchoredPosition.y < 30 && hudRect.sizeDelta.y == 76, "Compact boss HUD sits close to the safe bottom edge");
+#endif
                     Check(Get<TMPro.TMP_Text>(wave, "shaulaState") == null && hudRect.Find("State") == null, "The weak-point explanation is absent from the HUD");
                     Check(!Get<TMPro.TextMeshProUGUI>(wave, "arenaHint").gameObject.activeSelf, "The outpost banner is hidden during the boss wave");
                     StopBoss();
@@ -322,13 +332,13 @@ public static class ShaulaChecks
                 case 16:
                     Check(boss != null && boss.VictoryAwarded, "Tiny harmless scorpion completes the encounter");
                     Check(stats.countBossDead == bossesBefore + 1 && stats.completedWaves == wavesBefore + 1, "Exactly one boss and one wave are credited");
-                    Check(player.totalCoins == coinsBefore + 1000 && player.PotionCount == potionsBefore + 3, "Guaranteed reward is awarded exactly once");
+                    Check(player.totalCoins == coinsBefore + Wave20Coins && player.PotionCount == potionsBefore + 3, "Guaranteed reward is awarded exactly once");
                     Check(player.crossbowController.GetArrowCount(0) == arrowsBefore + 30, "Victory grants the configured ammunition reward");
                     Check(!wave.IsCombatActive && !Get<GameObject>(wave, "shaulaHealthPanel").activeSelf, "Wave enters its normal break and hides boss HUD");
                     Next(2f); break;
                 case 17:
                     Check(boss == null, "Little scorpion leaves and cleans itself up");
-                    Check(stats.countBossDead == bossesBefore + 1 && player.totalCoins == coinsBefore + 1000, "Cleanup cannot duplicate rewards");
+                    Check(stats.countBossDead == bossesBefore + 1 && player.totalCoins == coinsBefore + Wave20Coins, "Cleanup cannot duplicate rewards");
                     Set(wave, "currentWaveIndex", 19); Call(wave, "StartWave", 19, false); Next(1.3f); break;
                 case 18:
                     boss = wave.Shaula; Check(boss != null && boss.IsAlive && boss.Health == boss.MaximumHealth && !boss.IsCrimson, "Re-entering wave 20 creates a pristine encounter");
@@ -471,7 +481,11 @@ public static class ShaulaChecks
         Call(wave, "LayoutPairedBossHud"); Canvas.ForceUpdateCanvases();
         var panels = new[] { Get<GameObject>(wave, "shaulaHealthPanel"), Get<GameObject>(wave, "bossHPBar10"), Get<GameObject>(wave, "bossHPBar15") };
         Check(panels.All(panel => panel.transform.parent == panels[0].transform.parent), "All final health panels share the same canvas scaling");
-        float top = Screen.safeArea.yMin;
+#if LAST_SOLDIER_RUSTORE
+        float edge = Screen.safeArea.yMax;
+#else
+        float edge = Screen.safeArea.yMin;
+#endif
         foreach (var panel in panels)
         {
             Check(panel.activeInHierarchy, "A final boss has a visible health panel: " + panel.name);
@@ -479,8 +493,13 @@ public static class ShaulaChecks
             var canvas = panel.GetComponentInParent<Canvas>(); var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             float bottom = RectTransformUtility.WorldToScreenPoint(camera, corners[0]).y;
             float nextTop = RectTransformUtility.WorldToScreenPoint(camera, corners[1]).y;
-            Check(bottom >= top - .5f && nextTop < Screen.height * .3f, "All three panels fit below the arena without overlapping: " + panel.name);
-            top = nextTop;
+#if LAST_SOLDIER_RUSTORE
+            Check(nextTop <= edge + .5f && bottom > Screen.height * .5f, "All three boss panels fit above the touch controls without overlapping: " + panel.name);
+            edge = bottom;
+#else
+            Check(bottom >= edge - .5f && nextTop < Screen.height * .3f, "All three panels fit below the arena without overlapping: " + panel.name);
+            edge = nextTop;
+#endif
             foreach (var text in panel.GetComponentsInChildren<TMPro.TMP_Text>())
             { text.ForceMeshUpdate(); Check(!text.isTextOverflowing && !text.raycastTarget, "Final boss labels fit and do not block input: " + text.name); }
         }

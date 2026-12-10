@@ -8,7 +8,7 @@ using PlayerPrefs = RedefineYG.PlayerPrefs;
 [DefaultExecutionOrder(600)]
 public sealed class ArenaFeature : MonoBehaviour
 {
-    public enum FeatureKind { Outpost, Tower, GravityRune, Roots, Altar, Barrel, Mushroom, Barricade }
+    public enum FeatureKind { Outpost, Tower, GravityRune, Roots, Altar, Barrel, Mushroom, Barricade, RiftCrystal }
 
     [Header("Механика и связи")]
     [SerializeField] private FeatureKind kind;
@@ -55,6 +55,18 @@ public sealed class ArenaFeature : MonoBehaviour
     public bool IsPlaced => placed;
     public bool IsSpent => spent;
     public bool IsDestroyed => destroyed;
+    public bool IsRiftTarget => kind == FeatureKind.RiftCrystal && !destroyed;
+
+    private System.Action trainingCrystalBroken;
+    public void ConfigureRiftCrystal(WaveSpawner arena, PlayerController hero, System.Action onTrainingHit = null)
+    {
+        kind = FeatureKind.RiftCrystal;
+        spawner = arena;
+        player = hero;
+        trainingCrystalBroken = onTrainingHit;
+        remainingHealth = environmentHealth = onTrainingHit == null ? 3 : 1;
+        obstacle = GetComponent<Collider2D>();
+    }
     public float EffectRemaining => effectTime;
     public int BarrelDamage => Mathf.CeilToInt(barrelEnemyDamage * (spawner != null ? spawner.BarrelDamageMultiplier : 1f));
     public float CaptureDuration => CaptureSeconds(Level(Upgrade.OutpostCapture));
@@ -333,6 +345,20 @@ public sealed class ArenaFeature : MonoBehaviour
 
     public void TakeEnvironmentDamage(int amount)
     {
+        bool trainingHit = trainingCrystalBroken != null && TipsManager.IsGuideActive && Time.timeScale > 0 && !YG.YG2.isPauseGame;
+        if (IsRiftTarget && (CanAct || trainingHit) && amount > 0)
+        {
+            remainingHealth -= amount;
+            if (remainingHealth <= 0)
+            {
+                destroyed = true;
+                gameObject.SetActive(false);
+                if (!trainingHit) FindObjectOfType<Stats>()?.RecordAchievementEvent(Stats.AchievementMetric.RiftCrystals);
+                trainingCrystalBroken?.Invoke();
+            }
+            else GetComponent<SpriteRenderer>().color = Color.Lerp(Violet, Color.white, remainingHealth / (float)environmentHealth);
+            return;
+        }
         if (!CanAct || destroyed || warningTime > 0 || amount <= 0
             || kind != FeatureKind.Barrel && kind != FeatureKind.Mushroom && kind != FeatureKind.Barricade) return;
         remainingHealth -= amount;

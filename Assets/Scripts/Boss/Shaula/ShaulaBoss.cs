@@ -56,6 +56,7 @@ public sealed partial class ShaulaBoss : Sounds
     public float TailHealth => tailHealth;
     public Ability CurrentAbility { get; private set; }
     public bool IsAttacking { get; private set; }
+    public bool IsMirrorStunned { get; private set; }
     private bool CanSimulate => configured && owner != null && owner.IsCombatActive && GameProgress.IsReady
         && Time.timeScale > 0 && !YG.YG2.isPauseGame && player != null && player.hp > 0 && !player.IsAwaitingRevive;
     private bool CanAct => CanSimulate && IsAlive;
@@ -156,6 +157,8 @@ public sealed partial class ShaulaBoss : Sounds
 
     private Ability? ChooseAbility(float distance)
     {
+        if (owner.IsVeteranSortie && TailIntact && distance <= 14f && abilityReady[(int)Ability.Laser] <= fightClock)
+            return Ability.Laser;
         if (distance > 8.5f) return null;
         Ability[] choices = distance > 5f ? new[] { Ability.Laser, Ability.Stars, Ability.Needles, Ability.Pursuit }
             : distance > 2.7f ? new[] { Ability.Sting, Ability.Pursuit, Ability.Grasp, Ability.Laser }
@@ -299,7 +302,7 @@ public sealed partial class ShaulaBoss : Sounds
         yield return Wait(2.7f);
         if (rewarded || owner == null || !owner.IsCombatActive) yield break;
         rewarded = true;
-        if (!GameProgress.IsArenaDemo)
+        if (!GameProgress.IsArenaDemo && !owner.IsVeteranSortie)
         {
             FindObjectOfType<Stats>()?.AddBossDead();
 #if LAST_SOLDIER_RUSTORE
@@ -329,7 +332,7 @@ public sealed partial class ShaulaBoss : Sounds
     {
         if (healthFill != null) { healthFill.fillAmount = health / maxHealth; healthFill.color = crimson ? new Color(.9f, .28f, .22f) : new Color(.9f, .72f, .35f); }
         if (tailFill != null) tailFill.fillAmount = TailIntact ? tailHealth / maxTailHealth : 0;
-        if (title != null) title.text = GameLocalization.Text(crimson ? "Шаула · Багровая ярость" : "Шаула");
+        if (title != null) title.text = GameLocalization.Text(owner != null && owner.IsVeteranSortie ? "Шаула разлома" : crimson ? "Шаула · Багровая ярость" : "Шаула");
         if (status != null) { status.text = ""; status.gameObject.SetActive(false); }
     }
     private void Sound(string name, float volume = .65f)

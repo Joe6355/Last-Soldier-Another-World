@@ -157,6 +157,12 @@ public partial class WaveSpawner : MonoBehaviour
 
     private void Start()
     {
+#if LAST_SOLDIER_RUSTORE
+        if (waveHudPanel != null) RuStoreMenu.Frame(waveHudPanel.transform);
+        if (shaulaHealthPanel != null) RuStoreMenu.Frame(shaulaHealthPanel.transform);
+        if (bossHPBar10 != null) RuStoreMenu.Frame(bossHPBar10.transform);
+        if (bossHPBar15 != null) RuStoreMenu.Frame(bossHPBar15.transform);
+#endif
         // Скрываем UI, пока игрок не зайдёт
         if (ActiveArena == null || ActiveArena == this) HideSpawnerUI();
 
@@ -186,6 +192,11 @@ public partial class WaveSpawner : MonoBehaviour
     {
         LayoutPairedBossHud();
         UpdateDemoControls();
+        if (sortie != Sortie.None)
+        {
+            UpdateSortie();
+            return;
+        }
         if (!playerInsideZone || Time.timeScale == 0f || YG.YG2.isPauseGame) return;  // Игрок ещё не в зоне — ничего не делаем
         if (tutorialWave) { UpdateTutorialUI(); return; }
         if (IsArenaCleared) { UpdateClearedArenaUI(); return; }
@@ -408,6 +419,11 @@ public partial class WaveSpawner : MonoBehaviour
             spawnPoint.position.z
         );
 
+        return SpawnEnemyAt(wave, spawnPos);
+    }
+
+    private bool SpawnEnemyAt(WaveConfig wave, Vector3 spawnPos)
+    {
         regularBosses.RemoveAll(enemy => enemy == null || !enemy.activeInHierarchy);
         if (!crimsonArena && CurrentWaveNumber >= regularBossFirstWave
             && (enemiesSpawnedInWave + 1) % Mathf.Max(2, regularBossSpawnEvery) == 0
@@ -599,7 +615,7 @@ public partial class WaveSpawner : MonoBehaviour
             if (tutorialWave) return;
             // Water constrains this island. Leaving its trigger must not cancel
             // the run before DeadZone can return a dash to the shore.
-            if (crimsonArena) return;
+            if (crimsonArena || sortie != Sortie.None) return;
             playerInsideZone = false;
             HideSpawnerUI();
             ResetSpawnerCompletely();
@@ -608,6 +624,11 @@ public partial class WaveSpawner : MonoBehaviour
 
     private void ResetWavesAndStart()
     {
+        if (!crimsonArena && SavedSortie() != Sortie.None)
+        {
+            StartSortie(SavedSortie(), PlayerPrefs.GetInt("ArenaRunCompleted", 0) == 1);
+            return;
+        }
         bool restore = PlayerPrefs.GetInt("ArenaRunActive", 0) == 1
             && PlayerPrefs.GetInt("ArenaRunKind", 0) == (crimsonArena ? 1 : 0);
         crimsonCycle = restore ? PlayerPrefs.GetInt("CrimsonArenaCycle", 0) : 0;
@@ -626,6 +647,7 @@ public partial class WaveSpawner : MonoBehaviour
 
     private void ResetSpawnerCompletely()
     {
+        ClearSortie();
         if (ActiveArena == this) ActiveArena = null;
         PlayerPrefs.SetInt("ArenaRunActive", 0);
         PlayerPrefs.SetInt("ArenaRunCompleted", 0);
@@ -662,19 +684,25 @@ public partial class WaveSpawner : MonoBehaviour
         if (GameProgress.IsArenaDemo) return;
         if (tutorialWave || TipsManager.IsGuideActive || !IsRunning || waves.Count == 0) return;
         PlayerPrefs.SetInt("ArenaRunActive", 1);
-        PlayerPrefs.SetInt("ArenaRunKind", crimsonArena ? 1 : 0);
+        PlayerPrefs.SetInt("ArenaRunKind", sortie != Sortie.None ? (int)sortie + 1 : crimsonArena ? 1 : 0);
         PlayerPrefs.SetInt("ArenaRunCompleted", IsArenaCleared ? 1 : 0);
+        if (sortie != Sortie.None)
+        {
+            if (sortieClearCoins >= 0) PlayerPrefs.SetInt(SortieClearCoinsKey, sortieClearCoins);
+            else if (PlayerPrefs.HasKey(SortieClearCoinsKey)) PlayerPrefs.DeleteKey(SortieClearCoinsKey);
+        }
         PlayerPrefs.SetInt("CrimsonArenaCycle", crimsonCycle
             + (crimsonArena && isBreakActive && currentWaveIndex == waves.Count - 1 ? 1 : 0));
-        PlayerPrefs.SetInt("ArenaWaveIndex", IsArenaCleared ? NormalWaveLimit - 1
+        PlayerPrefs.SetInt("ArenaWaveIndex", sortie != Sortie.None ? 0 : IsArenaCleared ? NormalWaveLimit - 1
             : isBreakActive ? (currentWaveIndex + 1) % waves.Count : currentWaveIndex);
         if (isBreakActive) ClearArenaCheckpoint();
         else foreach (var feature in arenaFeatures) if (feature != null) feature.SaveCheckpoint();
         var player = FindObjectOfType<PlayerController>();
         if (player != null)
         {
-            PlayerPrefs.SetFloat("ArenaPlayerX", player.transform.position.x);
-            PlayerPrefs.SetFloat("ArenaPlayerY", player.transform.position.y);
+            Vector3 position = sortie != Sortie.None ? sortieEntry : player.transform.position;
+            PlayerPrefs.SetFloat("ArenaPlayerX", position.x);
+            PlayerPrefs.SetFloat("ArenaPlayerY", position.y);
         }
         GameProgress.RequestSave();
     }
@@ -715,7 +743,8 @@ public partial class WaveSpawner : MonoBehaviour
     public void RestoreCheckpointPosition(PlayerController player)
     {
         if (PlayerPrefs.GetInt("ArenaRunActive", 0) != 1 || !CanEnter
-            || PlayerPrefs.GetInt("ArenaRunKind", 0) != (crimsonArena ? 1 : 0) || !PlayerPrefs.HasKey("ArenaPlayerX")) return;
+            || (PlayerPrefs.GetInt("ArenaRunKind", 0) != (crimsonArena ? 1 : 0) && (crimsonArena || SavedSortie() == Sortie.None))
+            || !PlayerPrefs.HasKey("ArenaPlayerX")) return;
         var zone = GetComponent<Collider2D>();
         var point = new Vector3(PlayerPrefs.GetFloat("ArenaPlayerX"), PlayerPrefs.GetFloat("ArenaPlayerY"), player.transform.position.z);
         if (zone != null && zone.OverlapPoint(point))

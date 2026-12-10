@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public sealed class RuStoreMenu : MonoBehaviour
+public sealed partial class RuStoreMenu : MonoBehaviour
 {
     private static GameObject overlay;
     private static GameObject deferredClose;
@@ -20,7 +20,12 @@ public sealed class RuStoreMenu : MonoBehaviour
     private static RectTransform controlsViewport;
     private static RectTransform mainSettingsViewport;
     private static RectTransform pauseSettingsViewport;
+    private static Image garrisonPatch;
     private static int bannerInset;
+    private static bool sortiesOnArrival, weeklyOnArrival;
+    private static readonly Color32 Ink = new Color32(19, 35, 35, 244);
+    private static readonly Color32 Paper = new Color32(245, 235, 210, 255);
+    private static readonly Color32 Brass = new Color32(232, 184, 106, 255);
     private const string InterfaceScaleKey = "LastSoldier.RuStore.InterfaceScale.v1";
     private static float? interfaceScale;
     private static readonly List<RectTransform> panelViewports = new List<RectTransform>();
@@ -29,6 +34,13 @@ public sealed class RuStoreMenu : MonoBehaviour
     private static (Rect, int, int, int, float)? viewportLayout;
     public static float InterfaceScale => interfaceScale ?? (interfaceScale = ReadInterfaceScale()).Value;
     public static bool IsOverlayOpen => overlay != null || controlsPreview != null;
+
+    private void OnEnable() => GameProgress.Changed += RefreshGarrisonPatch;
+    private void OnDisable() => GameProgress.Changed -= RefreshGarrisonPatch;
+    public static void RefreshGarrisonPatch()
+    {
+        if (garrisonPatch != null) garrisonPatch.gameObject.SetActive(WaveSpawner.ClearedSorties >= (int)WaveSpawner.Sortie.Veteran);
+    }
 
     private readonly struct WindowLayout
     {
@@ -135,6 +147,7 @@ public sealed class RuStoreMenu : MonoBehaviour
         var content = Node(panel.transform, contentName, 0, 0, 1, 1);
         foreach (var child in children) child.SetParent(content, false);
         panelViewports.Add(content); FitSafeArea(content, 0);
+        StyleWindow(content);
         RegisterWindows(content, unscaledChild);
     }
     public static void ConfigureDeathMenu(GameObject panel, UnityEngine.UI.Button returnButton)
@@ -246,15 +259,127 @@ public sealed class RuStoreMenu : MonoBehaviour
             var card = Node(grid, "Medal_" + i, column * .25f + .007f, .51f - row * .50f,
                 (column + 1) * .25f - .007f, .99f - row * .50f);
             card.gameObject.AddComponent<Image>().color = i == current ? new Color32(70, 101, 67, 255) : new Color32(18, 40, 33, 255);
+            Frame(card);
             var icon = Node(card, "Icon", .29f, .42f, .71f, .96f).gameObject.AddComponent<Image>();
             icon.sprite = statistics.MedalForMmr(Stats.MedalMinimumMmr(i)); icon.preserveAspect = true; icon.raycastTarget = false;
             Text(Node(card, "Name", .03f, .20f, .97f, .42f), "Text", Stats.MedalName(i), 32);
             Text(Node(card, "Threshold", .03f, .02f, .97f, .20f), "Text", "от " + Stats.MedalMinimumMmr(i).ToString("N0") + " MMR", 26);
         }
-        Text(Node(panel, "Current", .04f, .045f, .63f, .18f), "Text", "Текущая медаль: " + Stats.MedalName(current), 28);
+        string currentMedal = GameLocalization.Text("Текущая медаль: " + Stats.MedalName(current));
+        if (WaveSpawner.ClearedSorties >= (int)WaveSpawner.Sortie.Veteran)
+            currentMedal += "\n" + GameLocalization.Text("Нашивка «Страж разлома»");
+        Text(Node(panel, "Current", .04f, .045f, .63f, .18f), "Text", currentMedal, 28);
         Button(panel, "CloseMedals", "Закрыть", .67f, .04f, .96f, .18f, Close);
         GameLocalization.Register(panel.gameObject);
     }
+    public static void RequestSorties(MainMenuController main, bool weekly = false)
+    {
+        if (!GameProgress.IsReady || IsOverlayOpen || YG.YG2.nowAdsShow) return;
+        sortiesOnArrival = true;
+        weeklyOnArrival = weekly;
+        main.Play();
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetNavigation() => sortiesOnArrival = weeklyOnArrival = false;
+
+    public static bool TakeSortiesRequest(out bool weekly)
+    {
+        weekly = weeklyOnArrival;
+        weeklyOnArrival = false;
+        bool requested = sortiesOnArrival;
+        sortiesOnArrival = false;
+        return requested;
+    }
+
+    private static bool CanLaunch(WaveSpawner arena, PlayerController hero, Ui ui) =>
+        arena != null && hero != null && ui != null && !TipsManager.IsGuideActive && !TipsManager.HasUnfinishedTraining
+        && WaveSpawner.ActiveArena == null && !hero.IsAwaitingRevive && GameProgress.IsReady;
+
+    private static void Launch(WaveSpawner arena, PlayerController hero, Ui ui, WaveSpawner.Sortie stage)
+    {
+        Close();
+        if (!arena.LaunchSortie(stage, hero)) return;
+        FindObjectOfType<MobileControls>()?.ResetInput();
+        ui.StartGame();
+    }
+
+    public static void OpenWeekly()
+    {
+        var panel = Open("Босс недели");
+        if (panel == null) return;
+        int week = WaveSpawner.CurrentWeek;
+        var arena = WaveSpawner.FindArena(false);
+        var hero = FindObjectOfType<PlayerController>();
+        var ui = FindObjectOfType<Ui>();
+        bool available = CanLaunch(arena, hero, ui);
+        var portrait = Node(panel, "ShaulaPortrait", .07f, .27f, .36f, .76f).gameObject.AddComponent<Image>();
+        portrait.sprite = arena != null ? arena.WeeklyPortrait : null;
+        if (portrait.sprite == null) portrait.sprite = Resources.Load<Sprite>("Sorties/Crystal");
+        portrait.preserveAspect = true; portrait.raycastTarget = false;
+        var bossName = Text(Node(panel, "Opponent", .40f, .66f, .92f, .81f), "Name", "Шаула", 48);
+        SetHeading(bossName); bossName.alignment = TextAlignmentOptions.MidlineLeft;
+        var rule = Text(Node(panel, "Rule", .40f, .52f, .92f, .66f), "Text", WaveSpawner.WeeklyRule(week), 36);
+        rule.color = Brass; rule.alignment = TextAlignmentOptions.MidlineLeft;
+        var tactic = Text(Node(panel, "Tactic", .40f, .34f, .92f, .51f), "Text", WaveSpawner.SortieBrief(WaveSpawner.Sortie.Veteran), 27);
+        tactic.alignment = TextAlignmentOptions.MidlineLeft;
+        int best = WaveSpawner.WeeklyBest(week);
+        string record = best == 0 ? "Рекорда пока нет" : string.Format(GameLocalization.Text("Личный рекорд: {0}"), WaveSpawner.FormatRaceTime(best));
+        Text(Node(panel, "Record", .05f, .15f, .38f, .27f), "Text", record, 28);
+        Text(Node(panel, "Rotation", .38f, .19f, .94f, .32f), "Text", available ? "Новое условие каждый понедельник" : "Начать вылазку можно из лагеря после обучения", 24);
+        Button(panel, "Back", "Назад", .06f, .035f, .34f, .15f, Close);
+        var fight = Button(panel, "WeeklyLaunch", "В бой", .55f, .035f, .94f, .17f, () =>
+        {
+            if (week != WaveSpawner.CurrentWeek) { OpenWeekly(); return; }
+            Launch(arena, hero, ui, WaveSpawner.Sortie.Weekly);
+        });
+        fight.interactable = available;
+        GameLocalization.Register(panel.gameObject);
+    }
+
+    public static void OpenSorties()
+    {
+        var panel = Open("Разлом гарнизона");
+        if (panel == null) return;
+        var arena = WaveSpawner.FindArena(false);
+        var hero = FindObjectOfType<PlayerController>();
+        var ui = FindObjectOfType<Ui>();
+        bool inCamp = CanLaunch(arena, hero, ui);
+        for (int index = 0; index < (int)WaveSpawner.Sortie.Veteran; index++)
+        {
+            var stage = (WaveSpawner.Sortie)(index + 1);
+            bool unlocked = WaveSpawner.SortieUnlocked(stage);
+            bool cleared = (int)stage <= WaveSpawner.ClearedSorties;
+            float top = .85f - index * .172f;
+            var row = Node(panel, stage.ToString(), .05f, top - .154f, .95f, top);
+            row.gameObject.AddComponent<Image>().color = unlocked ? new Color32(37, 65, 54, 255) : new Color32(34, 51, 47, 255);
+            Frame(row);
+            var icon = Node(row, "Icon", .012f, .08f, .10f, .92f).gameObject.AddComponent<Image>();
+            string art = stage == WaveSpawner.Sortie.Breach ? "Crystal" : stage == WaveSpawner.Sortie.Convoy ? "Supplies"
+                : stage == WaveSpawner.Sortie.Beacon ? "Beacon" : "Patch";
+            icon.sprite = Resources.Load<Sprite>("Sorties/" + art); icon.preserveAspect = true; icon.raycastTarget = false;
+            var title = Text(Node(row, "Mission", .12f, .51f, .74f, .94f), "Name", WaveSpawner.SortieTitle(stage), 30);
+            title.alignment = TextAlignmentOptions.MidlineLeft;
+            title.color = new Color32(245, 218, 151, 255);
+            var brief = Text(Node(row, "Brief", .12f, .06f, .74f, .51f), "Text", WaveSpawner.SortieBrief(stage), 23);
+            brief.alignment = TextAlignmentOptions.MidlineLeft;
+            string action = !unlocked ? "Закрыто" : cleared ? "Повторить" : "В бой";
+            var launch = Button(row, "Launch", action, 0, 0, 1, 1, () => Launch(arena, hero, ui, stage));
+            launch.GetComponent<Image>().color = Color.clear;
+            launch.targetGraphic = row.GetComponent<Image>();
+            var actionLabel = launch.transform.Find("Label");
+            Place(actionLabel, .76f, .38f, .98f, .87f);
+            actionLabel.GetComponent<TMP_Text>().color = unlocked ? Brass : Paper;
+            launch.interactable = inCamp && unlocked;
+            string reward = stage == WaveSpawner.Sortie.Veteran ? "Нашивка" : "+" + WaveSpawner.SortieCoins(stage) + " " + GameLocalization.Text("монет");
+            Text(Node(row, "Reward", .76f, .06f, .99f, .36f), "Text", cleared ? "Пройдено" : reward, 21);
+        }
+        string footer = inCamp ? "Награда за первое прохождение" : "Начать вылазку можно из лагеря после обучения";
+        Text(Node(panel, "Availability", .05f, .035f, .66f, .15f), "Text", footer, 24);
+        Button(panel, "CloseSorties", "Назад", .70f, .035f, .95f, .15f, Close);
+        GameLocalization.Register(panel.gameObject);
+    }
+
     public static void OpenAbout()
     {
         var panel = Open("Об игре");
@@ -302,13 +427,18 @@ public sealed class RuStoreMenu : MonoBehaviour
         var canvas = overlay.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 32000;
         var scaler = overlay.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = .5f;
-        overlay.AddComponent<Image>().color = new Color32(8, 20, 17, 255);
+        overlay.AddComponent<Image>().color = new Color32(7, 16, 18, 255);
         var safe = Screen.safeArea;
         var panel = Node(overlay.transform, "Panel", Mathf.Max(.02f, safe.xMin / Screen.width), Mathf.Max(.03f, safe.yMin / Screen.height),
             Mathf.Min(.98f, safe.xMax / Screen.width), Mathf.Min(.97f, safe.yMax / Screen.height));
         RefreshViewports();
-        panel.gameObject.AddComponent<Image>().color = new Color32(26, 50, 43, 255);
-        Text(Node(panel, "Title", .04f, .87f, .96f, .97f), "Text", title, 31);
+        panel.gameObject.AddComponent<Image>().color = new Color32(25, 46, 43, 255);
+        Frame(panel);
+        var titleText = Text(Node(panel, "Title", .055f, .87f, .94f, .97f), "Text", title, 41);
+        SetHeading(titleText);
+        titleText.alignment = TextAlignmentOptions.MidlineLeft;
+        var rule = Node(panel, "TitleRule", .055f, .858f, .945f, .862f).gameObject.AddComponent<Image>();
+        rule.color = new Color32(151, 136, 89, 255); rule.raycastTarget = false;
         return panel;
     }
     public static void Close()
@@ -338,9 +468,14 @@ public sealed class RuStoreMenu : MonoBehaviour
     }
     private static UnityEngine.UI.Button Button(Transform parent, string name, string caption, float left, float bottom, float right, float top, Action action)
     {
-        var rect = Node(parent, name, left, bottom, right, top); rect.gameObject.AddComponent<Image>().color = new Color32(62, 91, 69, 255);
-        var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>(); button.onClick.AddListener(() => action());
+        var rect = Node(parent, name, left, bottom, right, top);
+        var surface = rect.gameObject.AddComponent<Image>();
+        surface.color = new Color32(52, 78, 66, 255);
+        var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
+        button.targetGraphic = surface;
+        button.onClick.AddListener(() => action());
         Text(rect, "Label", caption, 28);
+        if (name != "Launch") Frame(rect);
         return button;
     }
     public static void SetBannerInset(int pixels)
@@ -353,25 +488,19 @@ public sealed class RuStoreMenu : MonoBehaviour
     }
 
     public static void ConfigureMainMenu(GameObject menu, GameObject title, GameObject profile, GameObject settings,
-        UnityEngine.UI.Button play)
+        UnityEngine.UI.Button play, MainMenuController main)
     {
         var canvas = menu.GetComponentInParent<Canvas>().rootCanvas;
-        // The WebGL layout reserves a right-hand ad column. Native banners sit below the content.
-        var scaler = canvas.GetComponent<CanvasScaler>();
-        if (scaler != null) scaler.matchWidthOrHeight = 1f;
-        Place(canvas.transform.Find("ForestBackground"), 0, 0, 1, 1);
-        Place(canvas.transform.Find("ForestShade"), 0, 0, 1, 1);
+        ConfigureBackdrop(canvas.transform.Find("ForestBackground").GetComponent<Image>(), canvas.transform.Find("ForestShade"));
         menuViewport = Node(canvas.transform, "RuStoreBannerSafeContent", 0, 0, 1, 1);
         foreach (var panel in new[] { menu, title, profile })
             if (panel != null) panel.transform.SetParent(menuViewport, false);
         FitSafeArea(menuViewport, bannerInset);
-        Place(menu.transform, .06f, .07f, .48f, .56f);
-        Place(play.transform, 0, .70f, 1, .99f);
-        Place(menu.transform.Find("ForestSettingsButton"), 0, .36f, 1, .65f);
-        Button(menu.transform, "MainControlsSettings", "Настроить кнопки", 0, .02f, 1, .31f, OpenMainControls);
-        Font(play.transform, 56);
-        Font(menu.transform.Find("ForestSettingsButton"), 52);
-        Font(menu.transform.Find("MainControlsSettings"), 42);
+        var controls = Button(menu.transform, "MainControlsSettings", "Управление", 0, 0, 1, 1, OpenMainControls);
+        var sorties = Button(menu.transform, "GarrisonSorties", "Вылазки гарнизона", 0, 0, 1, 1, () => RequestSorties(main));
+        title.transform.Find("GameTitle").GetComponent<TMP_Text>().text = "Последний солдат";
+        ConfigureNavigation(menu.transform, title.transform, title.transform.Find("GameTitle"), title.transform.Find("ForestWorldTitle"),
+            profile.transform, play, sorties, menu.transform.Find("ForestSettingsButton").GetComponent<UnityEngine.UI.Button>(), controls);
         var mobileCard = settings.transform.Find("RuStoreSettingsSafeContent/ForestControlsSection/MobileControlsCard");
         if (mobileCard != null)
         {
@@ -381,11 +510,7 @@ public sealed class RuStoreMenu : MonoBehaviour
             Button(mobileCard, "MobileControlsSettings", "Настроить кнопки", .07f, .02f, .93f, .56f, OpenMainControls);
             Font(mobileCard.Find("MobileControlsSettings"), 36);
         }
-        Place(title.transform, .06f, .60f, .49f, .94f);
-        Font(title.transform.Find("GameTitle"), 94);
-        Font(title.transform.Find("ForestWorldTitle"), 54);
-        Place(profile.transform, .55f, .12f, .94f, .90f);
-        ConfigureProfile(profile.transform);
+        AddWeeklyCard(profile.transform, () => RequestSorties(main, true));
         RegisterWindows(menuViewport);
         GameLocalization.Register(menu);
         GameLocalization.Register(settings);
@@ -400,51 +525,151 @@ public sealed class RuStoreMenu : MonoBehaviour
         pauseViewport = Node(menu.transform, "RuStorePauseSafeContent", 0, 0, 1, 1);
         foreach (var child in children)
             if (child.name != "ForestShade" && child != settings.transform) child.SetParent(pauseViewport, false);
-        Place(menu.transform.Find("ForestShade"), 0, 0, 1, 1);
+        ConfigureBackdrop(menu.GetComponent<Image>(), menu.transform.Find("ForestShade"));
         FitSafeArea(pauseViewport, 0);
-        Place(play.transform, .06f, .55f, .48f, .70f);
-        Place(pauseViewport.Find("Setings"), .06f, .36f, .48f, .51f);
-        Place(pauseViewport.Find("PauseControlsSettings"), .06f, .17f, .48f, .32f);
-        Font(play.transform, 54);
-        Font(pauseViewport.Find("Setings"), 48);
-        Font(pauseViewport.Find("PauseControlsSettings"), 44);
-        Place(pauseViewport.Find("ForestPauseTitle"), .06f, .78f, .48f, .95f);
-        Place(pauseViewport.Find("ForestPauseSubtitle"), .06f, .71f, .48f, .77f);
-        Font(pauseViewport.Find("ForestPauseTitle"), 86);
-        Font(pauseViewport.Find("ForestPauseSubtitle"), 34);
-        var profile = pauseViewport.Find("ForestProfile");
-        Place(profile, .54f, .27f, .94f, .92f);
-        ConfigureProfile(profile);
-        Place(pauseViewport.Find("ReplayTutorial"), .54f, .07f, .94f, .22f);
-        Font(pauseViewport.Find("ReplayTutorial"), 44);
+        var actions = Node(pauseViewport, "Navigation", 0, 0, 1, 1);
+        var title = Node(pauseViewport, "Heading", 0, 0, 1, 1);
+        var sorties = Button(actions, "GarrisonSorties", "Вылазки гарнизона", 0, 0, 1, 1, OpenSorties);
+        var controls = pauseViewport.Find("PauseControlsSettings").GetComponent<UnityEngine.UI.Button>();
+        controls.GetComponentInChildren<TMP_Text>(true).text = "Управление";
+        ConfigureNavigation(actions, title, pauseViewport.Find("ForestPauseTitle"), pauseViewport.Find("ForestPauseSubtitle"),
+            pauseViewport.Find("ForestProfile"), play, sorties, pauseViewport.Find("Setings").GetComponent<UnityEngine.UI.Button>(), controls);
+        var replay = pauseViewport.Find("ReplayTutorial");
+        if (replay != null) replay.gameObject.SetActive(false);
+        AddWeeklyCard(pauseViewport.Find("ForestProfile"), OpenWeekly);
         RegisterWindows(pauseViewport);
     }
 
-    private static void ConfigureProfile(Transform profile)
+    private static void AddWeeklyCard(Transform profile, Action open)
+    {
+        var button = Button(profile, "WeeklyBoss", "Босс недели", 0, 1.11f, 1, 1.61f, open);
+        button.image.color = new Color32(44, 51, 57, 250);
+        var icon = Node(button.transform, "Emblem", .055f, .14f, .22f, .86f).gameObject.AddComponent<Image>();
+        icon.sprite = Resources.Load<Sprite>("Sorties/Crystal"); icon.preserveAspect = true; icon.raycastTarget = false;
+        var title = button.transform.Find("Label").GetComponent<TMP_Text>();
+        Place(title.transform, .255f, .37f, .95f, .94f);
+        title.alignment = TextAlignmentOptions.MidlineLeft; title.fontSizeMax = 39;
+        SetHeading(title);
+        var boss = Text(Node(button.transform, "Boss", .26f, .08f, .91f, .39f), "Name", "Шаула", 26);
+        boss.alignment = TextAlignmentOptions.MidlineLeft; boss.color = Brass;
+        GameLocalization.Register(button.gameObject);
+    }
+
+    private static void ConfigureBackdrop(Image source, Transform shade)
+    {
+        var art = shade.GetComponent<Image>();
+        art.sprite = source.sprite;
+        art.color = new Color(.88f, .92f, .84f, .88f);
+        art.raycastTarget = false;
+        Place(shade, 0, 0, 1, 1);
+        if (art.sprite != null)
+        {
+            var fit = shade.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectRatio = art.sprite.rect.width / art.sprite.rect.height;
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        }
+        ShadeMenuArt(shade);
+        source.sprite = null;
+        source.color = new Color32(Ink.r, Ink.g, Ink.b, 255);
+    }
+
+    private static void ConfigureNavigation(Transform actions, Transform title, Transform heading, Transform subtitle, Transform profile,
+        UnityEngine.UI.Button play, UnityEngine.UI.Button sorties, UnityEngine.UI.Button settings, UnityEngine.UI.Button controls)
+    {
+        Place(title, .055f, .71f, .55f, .94f);
+        heading.SetParent(title, false); subtitle.SetParent(title, false);
+        Place(heading, 0, .31f, 1, 1); Place(subtitle, .008f, 0, 1, .31f);
+        Font(heading, 72); Font(subtitle, 34);
+        headingFont = heading.GetComponent<TMP_Text>().font;
+        heading.GetComponent<TMP_Text>().alignment = subtitle.GetComponent<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
+        heading.GetComponent<TMP_Text>().color = Paper; subtitle.GetComponent<TMP_Text>().color = Brass;
+        Place(actions, .06f, .17f, .485f, .67f);
+        var underlay = actions.GetComponent<Image>();
+        if (underlay != null) { underlay.color = Color.clear; underlay.raycastTarget = false; }
+        var buttons = new[] { play, sorties, settings, controls };
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var button = buttons[i];
+            button.transform.SetParent(actions, false);
+            if (i == 0) Place(button.transform, 0, .65f, 1, 1);
+            else if (i == 1) Place(button.transform, 0, .32f, 1, .60f);
+            else Place(button.transform, i == 2 ? 0 : .512f, 0, i == 2 ? .488f : 1, .265f);
+            var surface = button.GetComponent<Image>();
+            surface.sprite = null; surface.type = Image.Type.Simple;
+            surface.color = i == 0 ? Brass : Ink;
+            button.targetGraphic = surface;
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            Place(label.transform, .075f, .02f, .93f, .98f);
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.color = i == 0 ? Ink : Paper;
+            Font(label.transform, i == 0 ? 46 : 39);
+            Frame(button.transform);
+            if (i == 0) label.font = headingFont;
+            if (i == 1)
+            {
+                var icon = Node(button.transform, "Standard", .035f, .15f, .13f, .85f).gameObject.AddComponent<Image>();
+                icon.sprite = Resources.Load<Sprite>("Sorties/Standard");
+                icon.preserveAspect = true; icon.raycastTarget = false;
+                Place(label.transform, .16f, .04f, .96f, .96f);
+            }
+            if (i >= 2) label.alignment = TextAlignmentOptions.Center;
+        }
+        Place(profile, .59f, .065f, .95f, .405f);
+        ConfigureProfile(profile, actions);
+    }
+
+    private static void ConfigureProfile(Transform profile, Transform actions)
     {
         if (profile == null) return;
-        Place(profile.Find("Hero"), .40f, .79f, .60f, .97f);
+        var surface = profile.GetComponent<Image>();
+        if (surface != null) { surface.sprite = null; surface.color = Ink; }
+        Frame(profile);
+        var trim = Node(profile, "Divider", .055f, .48f, .945f, .490f).gameObject.AddComponent<Image>();
+        trim.color = new Color32(99, 125, 107, 255); trim.raycastTarget = false;
+        Place(profile.Find("Hero"), .045f, .58f, .17f, .93f);
+        garrisonPatch = Node(profile, "GarrisonPatch", .845f, .59f, .97f, .925f).gameObject.AddComponent<Image>();
+        garrisonPatch.sprite = Resources.Load<Sprite>("Sorties/Patch");
+        garrisonPatch.preserveAspect = true; garrisonPatch.raycastTarget = false;
+        RefreshGarrisonPatch();
         var profileName = profile.Find("ProfileName");
-        Place(profileName, .06f, .60f, .94f, .76f);
+        Place(profileName, .20f, .49f, .84f, .99f);
         if (profileName != null)
         {
-            var label = profileName.GetComponent<TextMeshProUGUI>(); label.raycastTarget = true;
+            var label = profileName.GetComponent<TextMeshProUGUI>();
+            label.alignment = TextAlignmentOptions.MidlineLeft; label.raycastTarget = true;
+            label.margin = new Vector4(0, 0, 0, 24);
             var rename = profileName.GetComponent<UnityEngine.UI.Button>() ?? profileName.gameObject.AddComponent<UnityEngine.UI.Button>();
             rename.targetGraphic = label; rename.onClick.AddListener(OpenNickname);
         }
-        Place(profile.Find("ProfileSubtitle"), .06f, .52f, .94f, .60f);
+        Place(profile.Find("ProfileSubtitle"), .20f, .505f, .92f, .65f);
         var subtitle = profile.Find("ProfileSubtitle")?.GetComponent<TMP_Text>();
-        if (subtitle != null) subtitle.text = "Нажми на имя, чтобы изменить";
-        Place(profile.Find("ProfileMedal"), .12f, .31f, .40f, .51f);
-        Place(profile.Find("ProfileMmr"), .44f, .39f, .90f, .51f);
-        Place(profile.Find("MmrCaption"), .44f, .31f, .90f, .39f);
-        Place(profile.Find("Waves"), .06f, .18f, .48f, .30f);
-        Place(profile.Find("Kills"), .52f, .18f, .94f, .30f);
-        Place(profile.Find("WavesCaption"), .04f, .10f, .49f, .18f);
-        Place(profile.Find("KillsCaption"), .51f, .10f, .96f, .18f);
-        Place(profile.Find("ProgressStatus"), .04f, .01f, .96f, .09f);
-        foreach (string name in new[] { "ProfileName", "ProfileMmr", "Waves", "Kills" }) Font(profile.Find(name), 52);
-        foreach (string name in new[] { "ProfileSubtitle", "MmrCaption", "WavesCaption", "KillsCaption", "ProgressStatus" }) Font(profile.Find(name), 34);
+        if (subtitle != null)
+        {
+            subtitle.text = "Изменить имя"; subtitle.alignment = TextAlignmentOptions.MidlineLeft;
+            subtitle.raycastTarget = false;
+        }
+        Place(profile.Find("ProfileMedal"), .04f, .05f, .20f, .44f);
+        Place(profile.Find("ProfileMmr"), .205f, .22f, .37f, .45f);
+        Place(profile.Find("MmrCaption"), .205f, .045f, .37f, .23f);
+        Place(profile.Find("Waves"), .38f, .22f, .65f, .45f);
+        Place(profile.Find("Kills"), .66f, .22f, .965f, .45f);
+        Place(profile.Find("WavesCaption"), .38f, .045f, .65f, .23f);
+        Place(profile.Find("KillsCaption"), .66f, .045f, .965f, .23f);
+        profile.Find("WavesCaption").GetComponent<TMP_Text>().text = "Волны";
+        profile.Find("KillsCaption").GetComponent<TMP_Text>().text = "Враги";
+        var status = profile.Find("ProgressStatus");
+        if (status != null)
+        {
+            // The save indicator belongs beside the menu actions, outside the compact profile.
+            status.SetParent(actions, false);
+            Place(status, 0, -.113f, 1, -.015f);
+            status.GetComponent<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
+            status.GetComponent<TMP_Text>().raycastTarget = false;
+            Font(status, 24);
+        }
+        Font(profileName, 42);
+        foreach (string name in new[] { "ProfileMmr", "Waves", "Kills" }) Font(profile.Find(name), 35);
+        foreach (string name in new[] { "ProfileSubtitle", "MmrCaption", "WavesCaption", "KillsCaption" }) Font(profile.Find(name), 29);
     }
 
     public static void ConfigureControlsSettings(GameObject settings)
@@ -491,6 +716,7 @@ public sealed class RuStoreMenu : MonoBehaviour
             Font(action, 40);
             action.GetComponentInChildren<TMP_Text>().enableWordWrapping = false;
         }
+        StyleWindow(controlsViewport);
         RegisterWindows(controlsViewport);
     }
 
@@ -563,9 +789,15 @@ public sealed class RuStoreMenu : MonoBehaviour
         var damage = settings.Find("DamageNumbersSetting");
         Place(damage, .04f, .05f, .48f, .23f); Font(damage, 38);
         var replay = settings.Find("ReplayTutorial");
-        // This action remains directly available in the pause menu.
-        if (replay != null) replay.gameObject.SetActive(false);
+        if (replay != null)
+        {
+            Place(damage, .04f, .05f, .30f, .23f);
+            Place(replay, .315f, .05f, .48f, .23f); Font(replay, 32);
+            replay.gameObject.SetActive(true);
+        }
         // Keep the scale control's track in place while the player drags its handle.
+        foreach (var plate in new[] { audio, controls, language, damage, scaleRow }) Frame(plate);
+        StyleWindow(settings);
         RegisterWindows(settings, scaleRow);
     }
 
@@ -600,6 +832,7 @@ public sealed class RuStoreMenu : MonoBehaviour
         var touchArea = slider.GetComponent<Image>() ?? slider.gameObject.AddComponent<Image>();
         touchArea.color = Color.clear; touchArea.raycastTarget = true;
         if (slider.handleRect == null) return;
+        StyleSliderGrip(slider.handleRect);
         var area = slider.handleRect.parent as RectTransform;
         area.anchorMin = new Vector2(area.anchorMin.x, 0);
         area.anchorMax = new Vector2(area.anchorMax.x, 1);

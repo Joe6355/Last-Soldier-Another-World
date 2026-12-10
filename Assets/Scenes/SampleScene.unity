@@ -18550,7 +18550,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "+500 \u043C\u043E\u043D\u0435\u0442"
+  m_text: "+1000 \u043C\u043E\u043D\u0435\u0442"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -234717,7 +234717,7 @@ MonoBehaviour:
   bonusVideoButton: {fileID: 1970773017}
   bonusRewardText: {fileID: 83482613}
   bonusStatusText: {fileID: 1812333961}
-  videoCoinsReward: 500
+  videoCoinsReward: 1000
   achievementsContent: {fileID: 1302653560}
   achievementsTab: {fileID: 676803249}
   achievementsScroll: {fileID: 826279569}
@@ -317000,7 +317000,7 @@ MonoBehaviour:
   m_Follow: {fileID: 1811454811}
   m_Lens:
     FieldOfView: 60
-    OrthographicSize: 5
+    OrthographicSize: 5.75
     NearClipPlane: 0.3
     FarClipPlane: 1000
     Dutch: 0
@@ -317046,7 +317046,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   playerController: {fileID: 1811454809}
-  overrideCamSize: 6
+  overrideCamSize: 7
   mobileControls: {fileID: 1503677210}
 --- !u!1 &1982550978
 GameObject:

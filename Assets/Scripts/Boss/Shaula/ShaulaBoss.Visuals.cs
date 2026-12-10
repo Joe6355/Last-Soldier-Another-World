@@ -8,6 +8,7 @@ public sealed partial class ShaulaBoss
     [Header("Articulated pixel-art presentation")]
     [SerializeField] private Sprite[] rigParts;
     [SerializeField] private Material carapaceMaterial;
+    public Sprite Portrait => rigParts != null && rigParts.Length > 8 ? rigParts[8] : null;
     private SpriteRenderer[,] legParts;
     private SpriteRenderer[] arms, claws, tailSegments;
     private SpriteRenderer stinger, little;
@@ -164,10 +165,16 @@ public sealed partial class ShaulaBoss
         var rect = healthPanel.GetComponent<RectTransform>();
         var parent = rect.parent as RectTransform;
         if (parent == null) return;
+#if LAST_SOLDIER_RUSTORE
+        RuStoreMenu.PlaceBossHud(rect, 0);
+        float safeWidth = Screen.width > 0 ? Screen.safeArea.width / Screen.width * parent.rect.width : parent.rect.width;
+#else
+        float safeWidth = parent.rect.width;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
         float safeBottom = Screen.height > 0 ? Screen.safeArea.yMin / Screen.height * parent.rect.height : 0;
         rect.anchoredPosition = new Vector2(0, safeBottom + 12);
-        float scale = Mathf.Min(interfaceScale, parent.rect.width * .5f / 760f);
+#endif
+        float scale = Mathf.Min(interfaceScale, safeWidth * .5f / 760f);
         rect.localScale = new Vector3(scale, scale, 1);
     }
     private Vector2 RigMuzzle => stinger != null ? (Vector2)stinger.transform.TransformPoint(new Vector3(0, -.35f / stinger.transform.localScale.y, 0)) : TailPoint;

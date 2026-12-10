@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using YandexMobileAds;
@@ -38,14 +39,19 @@ public static class RuStoreChecks
     static float layoutX, layoutY;
     const string StatusLayoutKey = "MobileControls.v2.CombatStatus";
     static Vector2 statusPositionInMenu;
+    static Vector4[] mainNavigationSlots;
+    static Vector2 mainNavigationResolution;
+    static float mainNavigationMatch;
     static RuStoreChecks() { if (SessionState.GetBool(Flag, false)) Attach(); }
     public static void Run() => Run(false);
     public static void RunHudProfile() => Run(true);
     public static void RunGameplayChecks() => Run(false, true);
-    private static void Run(bool hudProfile, bool gameplayOnly = false)
+    public static void RunSortieChecks() => Run(false, sorties: true);
+    private static void Run(bool hudProfile, bool gameplayOnly = false, bool sorties = false)
     {
         SessionState.SetBool(Flag + ".hudProfile", hudProfile);
         SessionState.SetBool(Flag + ".gameplayOnly", gameplayOnly);
+        SessionState.SetBool(Flag + ".sorties", sorties);
         YandexBuild.PrepareRuStoreControlsPreview();
         previousCompany = PlayerSettings.companyName; previousProduct = PlayerSettings.productName;
         SessionState.SetString(Flag + ".company", previousCompany); SessionState.SetString(Flag + ".product", previousProduct);
@@ -94,15 +100,32 @@ public static class RuStoreChecks
         if (!EditorApplication.isPlaying || !GameProgress.IsReady || Time.frameCount < frame) return;
         try
         {
+            if (phase >= 20) { CheckSorties(); return; }
             switch (phase)
             {
                 case 0:
                     YG2.envir.isMobile = true;
                     RuStoreMenu.SetInterfaceScale(1f);
-                    if (SessionState.GetBool(Flag + ".hudProfile", false) || SessionState.GetBool(Flag + ".gameplayOnly", false))
+                    if (SessionState.GetBool(Flag + ".sorties", false))
                     {
-                        UnityEngine.Object.FindObjectOfType<MainMenuController>().Play();
-                        phase = 1; frame = Time.frameCount + 8; break;
+                        // Model an existing camp save, even if the previous test ended on the defeat screen.
+                        RedefineYG.PlayerPrefs.SetFloat("PlayerHP", 100);
+                        RedefineYG.PlayerPrefs.SetInt("PlayerDeathPending", 0);
+                        RedefineYG.PlayerPrefs.SetInt("ArenaRunActive", 0);
+                        RedefineYG.PlayerPrefs.SetInt("GuidedTutorial.v1.Done", 1);
+                        RedefineYG.PlayerPrefs.SetInt("GuidedTutorial.v1.ArenaDone", 1);
+                        RedefineYG.PlayerPrefs.DeleteKey("GarrisonSorties.Cleared");
+                        RedefineYG.PlayerPrefs.DeleteKey("Achievement.WeeklyWins");
+                        RedefineYG.PlayerPrefs.DeleteKey("Achievement.Claims1");
+                        RedefineYG.PlayerPrefs.DeleteKey("GarrisonWeekly.BestMs");
+                        GameProgress.SaveNow();
+                    }
+                    if (SessionState.GetBool(Flag + ".hudProfile", false) || SessionState.GetBool(Flag + ".gameplayOnly", false)
+                        || SessionState.GetBool(Flag + ".sorties", false))
+                    {
+                        if (SessionState.GetBool(Flag + ".sorties", false)) Click("RuStoreBannerSafeContent", "GarrisonSorties");
+                        else UnityEngine.Object.FindObjectOfType<MainMenuController>().Play();
+                        phase = 11; break;
                     }
                     UnityEngine.PlayerPrefs.DeleteKey("LastSoldier.RuStore.PrivacyNotice.v1");
                     Check(!YG2.player.auth, "Start as guest without requiring sign-in");
@@ -138,12 +161,28 @@ public static class RuStoreChecks
                 case 10:
                     Check(!RuStoreMenu.IsOverlayOpen, "Keyboard-submitted name dialog closes on the following frame");
                     UnityEngine.Object.FindObjectOfType<MainMenuController>().Play(); phase = 1; frame = Time.frameCount + 8; break;
+                case 11:
+                    if (SceneManager.GetActiveScene().name != "SampleScene") return;
+                    phase = 1; frame = Time.frameCount + 8; break;
                 case 1:
                     if (SceneManager.GetActiveScene().name != "SampleScene") return;
                     player = UnityEngine.Object.FindObjectOfType<PlayerController>();
                     ui = UnityEngine.Object.FindObjectOfType<Ui>();
                     monetization = UnityEngine.Object.FindObjectOfType<GameMonetization>();
                     var gameplayControls = UnityEngine.Object.FindObjectOfType<MobileControls>();
+                    if (SessionState.GetBool(Flag + ".sorties", false))
+                    {
+                        Check(ui.IsMenuOpen && GameObject.Find("RuStoreDialog/Panel/Breach/Launch") != null,
+                            "Title menu opens the mission list in the paused gameplay scene");
+                        Click("RuStoreDialog", "CloseSorties");
+                        ui.StartGame();
+                        foreach (var guide in UnityEngine.Object.FindObjectsOfType<TipsManager>()) guide.SkipGuide();
+                        ui.StartGame();
+                        player.TeleportPlayerHome();
+                        coins = player.totalCoins;
+                        StartSortieFromMenu(WaveSpawner.Sortie.Breach);
+                        phase = 20; frame = Time.frameCount + 8; break;
+                    }
                     if (SessionState.GetBool(Flag + ".gameplayOnly", false))
                     {
                         foreach (var guide in UnityEngine.Object.FindObjectsOfType<TipsManager>()) guide.SkipGuide();
@@ -182,7 +221,7 @@ public static class RuStoreChecks
                     coins = player.totalCoins;
                     Set(RuStoreAds.Instance, "rewarded", null);
                     resultCompleted = false;
-                    Check(monetization.RequestCoinsForVideo(player, 500, (value, amount) => { result = value; resultCompleted = true; }), "Reward request enters the existing game callback path");
+                    Check(monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; }), "Reward request enters the existing game callback path");
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Unavailable && !YG2.nowAdsShow && !YG2.isPauseGame,
                         "Unavailable ad releases SDK pause and reports failure without a fake video");
                     Check(player.totalCoins == coins, "Unavailable ad grants no coins");
@@ -191,7 +230,7 @@ public static class RuStoreChecks
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     client = Get<object>(ad, "_client");
                     resultCompleted = false;
-                    Check(monetization.RequestCoinsForVideo(player, 500, (value, amount) => { result = value; resultCompleted = true; }), "Loaded rewarded ad is requested once");
+                    Check(monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; }), "Loaded rewarded ad is requested once");
                     // Native AdActivity can suspend Unity before its queued OnAdShown runs.
                     Set(RuStoreAds.Instance, "showDeadline", Time.unscaledTime - 1f);
                     Emit("OnAdShown", EventArgs.Empty);
@@ -204,7 +243,7 @@ public static class RuStoreChecks
                     Check(YG2.isPauseGame && YG2.nowRewardAdv && AudioListener.pause, "Real adapter pauses gameplay while an ad is shown");
                     Emit("OnRewarded", new Reward(1, "reward")); Emit("OnRewarded", new Reward(1, "reward")); Next(); break;
                 case 4:
-                    Check(player.totalCoins == coins + 500, "Duplicate vendor reward callbacks grant exactly one coin reward");
+                    Check(player.totalCoins == coins + 1000, "Duplicate vendor reward callbacks grant exactly one coin reward");
                     Emit("OnAdDismissed", EventArgs.Empty); Next(); break;
                 case 5:
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Granted, "Dismissal completes the granted game reward");
@@ -215,7 +254,7 @@ public static class RuStoreChecks
                 case 6:
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     client = Get<object>(ad, "_client"); coins = player.totalCoins; resultCompleted = false;
-                    monetization.RequestCoinsForVideo(player, 500, (value, amount) => { result = value; resultCompleted = true; });
+                    monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; });
                     Emit("OnAdShown", EventArgs.Empty); Emit("OnAdDismissed", EventArgs.Empty); Next(); break;
                 case 7:
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Cancelled && player.totalCoins == coins, "Closing before reward grants nothing and remains playable");
@@ -223,7 +262,7 @@ public static class RuStoreChecks
                 case 8:
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     resultCompleted = false;
-                    monetization.RequestCoinsForVideo(player, 500, (value, amount) => { result = value; resultCompleted = true; });
+                    monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; });
                     Call(RuStoreAds.Instance, "OnApplicationFocus", false);
                     Call(RuStoreAds.Instance, "OnApplicationPause", true);
                     Set(RuStoreAds.Instance, "showDeadline", Time.unscaledTime - 1f);
@@ -281,6 +320,435 @@ public static class RuStoreChecks
         Directory.CreateDirectory("Builds/RuStoreValidation");
         File.WriteAllLines("Builds/RuStoreValidation/hud-profile.tsv", rows);
     }
+    static void StartSortieFromMenu(WaveSpawner.Sortie stage)
+    {
+        ui.ToggleMenu();
+        var panel = Get<GameObject>(ui, "menuPanel");
+        var missions = panel.GetComponentsInChildren<Button>().Single(b => b.name == "GarrisonSorties");
+        if (stage == WaveSpawner.Sortie.Breach && WaveSpawner.ClearedSorties == 0)
+        {
+            var settings = panel.GetComponentsInChildren<Button>().Single(b => b.name == "Setings");
+            Check(missions.GetComponentInChildren<TMP_Text>().fontSizeMax == settings.GetComponentInChildren<TMP_Text>().fontSizeMax,
+                "Camp mission button uses the same readable type size as settings");
+        }
+        missions.onClick.Invoke();
+        var launch = GameObject.Find("RuStoreDialog/Panel/" + stage + "/Launch").GetComponent<Button>();
+        Check(launch.interactable, stage + " can be selected from camp");
+        if (stage == WaveSpawner.Sortie.Breach && WaveSpawner.ClearedSorties == 0)
+            Check(!GameObject.Find("RuStoreDialog/Panel/Veteran/Launch").GetComponent<Button>().interactable, "Veteran encounter is locked on old saves");
+        launch.onClick.Invoke();
+        Check(WaveSpawner.ActiveArena != null && WaveSpawner.ActiveArena.IsCombatActive && !ui.IsMenuOpen, stage + " enters combat");
+    }
+
+    static void MoveHero(Vector3 position)
+    {
+        position.z = player.transform.position.z;
+        player.transform.position = position;
+        var body = player.GetComponent<Rigidbody2D>();
+        body.position = position; body.velocity = Vector2.zero;
+        Physics2D.SyncTransforms();
+    }
+
+    static void ReloadSortie()
+    {
+        GameProgress.SaveNow();
+        SceneManager.LoadScene("SampleScene");
+        Next(); frame = Time.frameCount + 12;
+    }
+
+    static Color32 TileBackground(string name)
+    {
+        var tile = AssetDatabase.LoadAssetAtPath<Tile>("Assets/Tile/" + name + ".asset");
+        var sprite = tile.sprite;
+        var sheet = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        try
+        {
+            if (!sheet.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(sprite))))
+                throw new InvalidDataException("Cannot read source image for " + name);
+            var rect = sprite.rect;
+            return sheet.GetPixels((int)rect.x, (int)rect.y, (int)rect.width, (int)rect.height)
+                .GroupBy(pixel => (Color32)pixel).OrderByDescending(group => group.Count()).First().Key;
+        }
+        finally { UnityEngine.Object.DestroyImmediate(sheet); }
+    }
+
+    static void CheckSortieLayout(WaveSpawner arena, params Transform[] props)
+    {
+        for (int i = 0; i < props.Length; i++)
+        {
+            var prop = props[i];
+            var size = prop.GetComponent<SpriteRenderer>().bounds.size;
+            Check(size.x > 0 && size.y > 0 && Mathf.Max(size.x, size.y) <= .81f, prop.name + " uses the smaller world sprite");
+            Check(arena.ContainsArenaPoint(prop.position, 4f), prop.name + " leaves room to move on all sides");
+            for (int j = 0; j < i; j++)
+                Check(Vector2.Distance(prop.position, props[j].position) >= 15f, props[j].name + " and " + prop.name + " are separated");
+        }
+    }
+
+    static void CheckSortieResultLayout(WaveSpawner arena, string russian, string english)
+    {
+        var text = Get<TMP_Text>(arena, "sortieHint");
+        var banner = (RectTransform)text.transform.parent;
+        var waveHud = Get<GameObject>(arena, "waveHudPanel").GetComponent<RectTransform>();
+        string languageBefore = GameLocalization.Selection;
+        try
+        {
+            foreach (string language in new[] { "ru", "en" })
+            {
+                GameLocalization.SetSelection(language);
+                Call(arena, "RefreshSortieHud");
+                Check(text.text == (language == "ru" ? russian : english), "First-clear result is localized in " + language);
+                foreach (var size in new[] { new Vector2Int(854, 393), new Vector2Int(2400, 1080) })
+                {
+                    string path = "Builds/RuStoreValidation/Previews/sortie-result-" + WaveSpawner.CurrentSortie + "-" + language + "-" + size.x + ".png";
+                    LocalizationChecks.CaptureView(Path.GetFullPath(path), size.x, size.y, () =>
+                    {
+                        text.ForceMeshUpdate();
+                        Check(text.textInfo.lineCount == 2 && !text.isTextOverflowing && text.fontSize >= 24f,
+                            "Both result lines are readable at " + size + " in " + language);
+                        var bannerBounds = ScreenBounds(banner);
+                        var waveBounds = ScreenBounds(waveHud);
+                        Check(!bannerBounds.Overlaps(waveBounds) && !text.raycastTarget && !banner.GetComponent<Image>().raycastTarget,
+                            "The result leaves counters and touch input clear at " + size + ": " + bannerBounds + " / " + waveBounds);
+                    });
+                }
+            }
+        }
+        finally
+        {
+            GameLocalization.SetSelection(languageBefore);
+            Call(arena, "RefreshSortieHud");
+        }
+    }
+
+    static void CheckSortieBackupMigration()
+    {
+        const string owner = "sortie-backup-check";
+        const string backupKey = "LastSoldier.Progress.v1." + owner;
+        var backup = new SavesYG { ownerId = owner, progressVersion = 1, idSave = 7 };
+        backup.intKeys.Add("Coins"); backup.intValues.Add(120);
+        backup.intKeys.Add("ArenaSortieFirstClearCoins"); backup.intValues.Add(-1);
+        var readBackup = typeof(GameProgress).GetMethod("ReadBackup", BindingFlags.Static | BindingFlags.NonPublic);
+        try
+        {
+            UnityEngine.PlayerPrefs.SetString(backupKey, JsonUtility.ToJson(backup));
+            var restored = (SavesYG)readBackup.Invoke(null, new object[] { owner });
+            Check(restored != null && restored.idSave == 7 && restored.intKeys.SequenceEqual(new[] { "Coins" })
+                && restored.intValues.SequenceEqual(new[] { 120 }), "A cold read recovers a 1.1.5 backup with an empty sortie result");
+            backup.intValues[0] = -1;
+            UnityEngine.PlayerPrefs.SetString(backupKey, JsonUtility.ToJson(backup));
+            Check(readBackup.Invoke(null, new object[] { owner }) == null, "Backup migration still rejects invalid wallet data");
+        }
+        finally { UnityEngine.PlayerPrefs.DeleteKey(backupKey); }
+    }
+
+    static void CheckSorties()
+    {
+        var arena = WaveSpawner.FindArena(false);
+        if (arena == null) return;
+        player = UnityEngine.Object.FindObjectOfType<PlayerController>();
+        ui = UnityEngine.Object.FindObjectOfType<Ui>();
+        var crystals = arena.GetComponentsInChildren<ArenaFeature>().Where(f => f.IsRiftTarget).ToArray();
+        switch (phase)
+        {
+            case 20:
+                CheckSortieBackupMigration();
+                Check(!RedefineYG.PlayerPrefs.HasKey("ArenaSortieFirstClearCoins") && GameProgress.IsValid(YG2.saves, "guest"),
+                    "The in-progress sortie creates a valid cold-start backup");
+                // These camp decorations include opaque grass around their silhouettes.
+                var grass = TileBackground("sheet_45");
+                foreach (var name in new[] { "sheet_46", "sheet_47", "sheet_27" })
+                {
+                    var background = TileBackground(name);
+                    Check(background.a == 0 || background.Equals(grass), name + " blends into the camp grass");
+                }
+                Check(crystals.Length == 3, "Breach creates three destructible crystals");
+                CheckSortieLayout(arena, Get<List<Transform>>(arena, "sortieTargets").ToArray());
+                var hint = Get<TMP_Text>(arena, "sortieHint");
+                var banner = hint.transform.parent.GetComponent<Image>();
+                Check(banner != null && banner.color.a >= .85f && !banner.raycastTarget && !hint.raycastTarget
+                    && hint.alignment == TextAlignmentOptions.Center, "Objective has a contrasting background that leaves touch input free");
+                var target = crystals[0];
+                var guide = Get<Image>(arena, "sortiePointer");
+                Check(guide.enabled && guide.rectTransform.rect.width >= 84f && guide.GetComponent<Outline>() != null && !guide.raycastTarget,
+                    "The crystal arrow is large, outlined and leaves touch input free");
+                var camera = Camera.main;
+                var original = target.transform.position;
+                var center = Screen.safeArea.center;
+                try
+                {
+                    target.transform.position = camera.ScreenToWorldPoint(new Vector3(center.x, center.y, camera.WorldToScreenPoint(original).z));
+                    Call(arena, "LateUpdate");
+                    var markerPoint = ScreenPoint(guide.rectTransform, Vector2.zero);
+                    Check(guide.enabled && Mathf.Abs(markerPoint.x - center.x) < 1f && markerPoint.y > center.y
+                        && guide.rectTransform.right.y < -.99f, "The arrow points down at the crystal when it enters the playfield");
+                }
+                finally
+                {
+                    target.transform.position = original;
+                    Call(arena, "LateUpdate");
+                }
+                Set(arena, "nextHint", float.PositiveInfinity);
+                var arrow = UnityEngine.Object.Instantiate(player.crossbowController.arrowPrefabs[0], target.transform.position + new Vector3(-2f, .3f), Quaternion.identity);
+                arrow.GetComponent<ArrowDef>().damage = 3;
+                arrow.GetComponent<Rigidbody2D>().velocity = Vector2.right * 12;
+                Next(); break;
+            case 21:
+                if (crystals.Length != 2) return;
+                Check(WaveSpawner.ClearedSorties == 0, "A physical arrow breaks a crystal without granting the stage reward");
+                var retargeted = Get<Transform>(arena, "pointedCrystal");
+                Check(retargeted != null && crystals.Any(crystal => crystal.transform == retargeted)
+                    && Get<float>(arena, "crystalArrowPulseUntil") > 0f, "Destroying the first crystal immediately highlights a remaining crystal without waiting for the HUD timer");
+                var pointer = Get<Image>(arena, "sortiePointer");
+                var position = ScreenPoint(pointer.rectTransform, Vector2.zero);
+                var safe = Screen.safeArea;
+                var towards = (Vector2)Camera.main.WorldToScreenPoint(retargeted.position) - position;
+                Check(pointer.enabled && Vector2.Dot(pointer.rectTransform.right, towards.normalized) > .98f
+                    && position.y < safe.yMin + safe.height * .75f && position.y > safe.yMin + safe.height * .28f,
+                    "The off-screen arrow points toward the next crystal from the central playfield");
+                Set(arena, "nextHint", 0f);
+                ui.ToggleMenu(); Call(arena, "LateUpdate");
+                Check(!pointer.enabled, "The crystal marker hides in pause");
+                ui.StartGame();
+                ReloadSortie(); break;
+            case 22:
+                Check(WaveSpawner.ActiveArena == arena && crystals.Length == 3 && player.totalCoins == coins, "Reload restarts the active stage and preserves the wallet");
+                foreach (var crystal in crystals) crystal.TakeEnvironmentDamage(3);
+                Next(); break;
+            case 23:
+                Check(arena.IsArenaCleared && WaveSpawner.ClearedSorties == 1 && player.totalCoins == coins + 100, "Breach unlock and 100 coins granted together");
+                CheckSortieResultLayout(arena, "+100 монет\nОткрыта вылазка «Пропавший обоз»", "+100 coins\nUnlocked “Lost Convoy”");
+                ReloadSortie(); break;
+            case 24:
+                Check(arena.IsArenaCleared && player.totalCoins == coins + 100 && crystals.Length == 0, "Reload of completed stage cannot duplicate its reward");
+                Check(Get<TMP_Text>(arena, "sortieHint").text == "+100 монет\nОткрыта вылазка «Пропавший обоз»",
+                    "A completed checkpoint retains the original reward summary");
+                MoveHero(arena.TutorialExit.position);
+                Next(); frame = Time.frameCount + 6; break;
+            case 25:
+                Check(WaveSpawner.ActiveArena == null && !arena.ContainsArenaPoint(player.transform.position), "Free exit portal returns the player to camp");
+                StartSortieFromMenu(WaveSpawner.Sortie.Breach);
+                foreach (var crystal in arena.GetComponentsInChildren<ArenaFeature>().Where(f => f.IsRiftTarget)) crystal.TakeEnvironmentDamage(3);
+                Call(arena, "UpdateSortie");
+                Check(player.totalCoins == coins + 100, "Repeating a cleared sortie grants no second clear reward");
+                Check(Get<TMP_Text>(arena, "sortieHint").text == "Вылазка завершена\nВозвращайся в лагерь через портал",
+                    "A replay shows completion and the exit without claiming another reward or unlock");
+                Check(!RedefineYG.PlayerPrefs.HasKey("ArenaSortieFirstClearCoins") && GameProgress.IsValid(YG2.saves, "guest"),
+                    "A completed replay still creates a valid cold-start backup");
+                player.TeleportPlayerHome();
+                StartSortieFromMenu(WaveSpawner.Sortie.Convoy);
+                var boxes = Get<List<Transform>>(arena, "sortieTargets");
+                var post = Get<Transform>(arena, "sortiePost");
+                CheckSortieLayout(arena, boxes.Append(post).ToArray());
+                foreach (var box in boxes)
+                {
+                    MoveHero(box.position + Vector3.up * 1.1f); Call(arena, "UpdateSortie");
+                    Check(!box.gameObject.activeSelf && Get<bool>(arena, "carrying"), "Only one crate is carried");
+                    MoveHero(post.position + Vector3.down * 1.1f); Call(arena, "UpdateSortie");
+                }
+                Check(WaveSpawner.ClearedSorties == 2 && player.totalCoins == coins + 250, "Both deliveries are required for Convoy");
+                Check(Get<TMP_Text>(arena, "sortieHint").text == "+150 монет\nОткрыта вылазка «Последний огонь»",
+                    "Convoy shows its actual reward and the newly unlocked sortie");
+                player.TeleportPlayerHome();
+                StartSortieFromMenu(WaveSpawner.Sortie.Beacon);
+                var beacon = Get<Transform>(arena, "sortiePost");
+                CheckSortieLayout(arena, beacon);
+                Check(Vector2.Distance(beacon.position, player.transform.position) >= 20f, "The fire is away from the entry portal");
+                Next(); break;
+            case 26:
+                var fire = Get<Transform>(arena, "sortiePost");
+                var enemies = Get<List<GameObject>>(arena, "activeEnemies");
+                if (enemies.Count == 0) return;
+                MoveHero(fire.position + Vector3.left * 3.5f);
+                enemies[0].transform.position = fire.position;
+                Set(arena, "signalTime", 10f);
+                Call(arena, "UpdateSortie");
+                Check(Get<float>(arena, "signalTime") < 10, "Enemy at the beacon reduces the signal");
+                float savedSignal = Get<float>(arena, "signalTime");
+                ui.ToggleMenu(); Call(arena, "UpdateSortie");
+                Check(Get<float>(arena, "signalTime") == savedSignal, "Paused beacon does not advance or decay");
+                ui.StartGame();
+                foreach (var enemy in enemies) enemy.transform.position = fire.position + Vector3.right * 9;
+                Set(arena, "signalTime", 24.9999f);
+                Next(); break;
+            case 27:
+                Check(WaveSpawner.ClearedSorties == 3 && player.totalCoins == coins + 450, "Guarding the beacon unlocks the optional boss");
+                Check(Get<TMP_Text>(arena, "sortieHint").text == "+200 монет\nОткрыта вылазка «Испытание Шаулы»",
+                    "The beacon shows the reward and the unlocked veteran encounter");
+                player.TeleportPlayerHome();
+                StartSortieFromMenu(WaveSpawner.Sortie.Veteran);
+                var prisms = Get<List<Transform>>(arena, "sortieTargets");
+                CheckSortieLayout(arena, prisms.ToArray());
+                Vector2 prism = prisms[0].position;
+                Check(arena.TryReflectSortieLaser(prism + Vector2.left * 3, prism + Vector2.right * 3, out var point) && Vector2.Distance(point, prism) < .1f
+                    && !arena.TryReflectSortieLaser(prism + Vector2.up * 3, prism + Vector2.up * 7, out _), "The beam reflects only on its real path");
+                MoveHero(prism); Next(); break;
+            case 28:
+                if (arena.Shaula == null || !arena.Shaula.IsMirrorStunned) return;
+                Check(true, "The actual Shaula laser hit a prism and stunned the boss");
+                arena.Shaula.TakeDamage(100000);
+                Next(); break;
+            case 29:
+                if (!arena.IsArenaCleared) return;
+                Check(WaveSpawner.ClearedSorties == 4 && player.totalCoins == coins + 450, "Veteran victory awards the patch without ordinary Shaula loot");
+                CheckSortieResultLayout(arena, "Получена нашивка «Страж разлома»\nВозвращайся в лагерь через портал",
+                    "Rift Warden patch earned\nTake the portal back to camp");
+                ui.ToggleMenu();
+                Check(Get<GameObject>(ui, "menuPanel").GetComponentsInChildren<Image>().Any(i => i.name == "GarrisonPatch" && i.sprite != null),
+                    "Earned patch is visible in the actual pause profile");
+                ui.StartGame(); player.TeleportPlayerHome();
+                MoveHero(arena.GetComponent<Collider2D>().bounds.center);
+                Next(); frame = Time.frameCount + 6; break;
+            case 30:
+                Check(WaveSpawner.ActiveArena == arena && arena.CurrentWaveNumber == 1 && !arena.IsVeteranSortie
+                    && RedefineYG.PlayerPrefs.GetInt("ArenaRunKind", -1) == 0, "Ordinary arena still starts wave one after the campaign");
+                player.TeleportPlayerHome();
+                int campaignCoins = player.totalCoins;
+                RedefineYG.PlayerPrefs.SetInt("GarrisonSorties.Cleared", 0);
+                player.totalCoins = int.MaxValue - 5;
+                StartSortieFromMenu(WaveSpawner.Sortie.Breach);
+                foreach (var crystal in arena.GetComponentsInChildren<ArenaFeature>().Where(f => f.IsRiftTarget)) crystal.TakeEnvironmentDamage(3);
+                Call(arena, "UpdateSortie");
+                Check(player.totalCoins == int.MaxValue && Get<TMP_Text>(arena, "sortieHint").text == "+5 монет\nОткрыта вылазка «Пропавший обоз»",
+                    "The result shows the coins actually credited at the wallet cap");
+                player.TeleportPlayerHome();
+                RedefineYG.PlayerPrefs.SetInt("GarrisonSorties.Cleared", (int)WaveSpawner.Sortie.Veteran);
+                player.totalCoins = campaignCoins;
+                var monday = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
+                int openingWeek = WaveSpawner.WeekAt(monday);
+                Check(WaveSpawner.WeekAt(monday.AddDays(7).AddTicks(-1)) == openingWeek
+                    && WaveSpawner.WeeklyRestriction(openingWeek) == TipsManager.GuideAction.Heal
+                    && WaveSpawner.WeeklyRestriction(WaveSpawner.WeekAt(monday.AddDays(7))) == TipsManager.GuideAction.Shield
+                    && WaveSpawner.WeeklyRestriction(WaveSpawner.WeekAt(monday.AddDays(14))) == TipsManager.GuideAction.Dash,
+                    "Weekly rules rotate at Monday 00:00 UTC");
+                ui.ToggleMenu();
+                Click("RuStorePauseSafeContent", "WeeklyBoss");
+                Click("RuStoreDialog", "WeeklyLaunch");
+                Check(WaveSpawner.CurrentSortie == WaveSpawner.Sortie.Weekly && arena.Shaula != null, "Weekly tile opens a real boss fight");
+                var healthPanel = Get<GameObject>(arena, "shaulaHealthPanel").GetComponent<RectTransform>();
+                var objective = Get<Image>(arena, "sortieBanner").rectTransform;
+                var arrows = Get<Button[]>(UnityEngine.Object.FindObjectOfType<MobileControls>(), "directArrowButtons");
+                foreach (var view in new[] { new Vector2Int(854, 393), new Vector2Int(1024, 768) })
+                {
+                    string path = Path.GetFullPath("Builds/RuStoreValidation/Previews/weekly-boss-" + view.x + ".png");
+                    LocalizationChecks.CaptureView(path, view.x, view.y, () =>
+                    {
+                        Call(arena.Shaula, "LayoutBossHud");
+                        var healthBounds = ScreenBounds(healthPanel);
+                        Check(healthBounds.yMax < ScreenBounds(objective).yMin && arrows.Length > 0
+                            && arrows.All(b => !healthBounds.Overlaps(ScreenBounds((RectTransform)b.transform))),
+                            "Shaula's health clears the objective and all arrow slots at " + view);
+                    });
+                }
+                var heldRule = Get<int>(arena, "weeklyContract");
+                Check(!TipsManager.Allows(WaveSpawner.WeeklyRestriction(heldRule)), "This week's restriction reaches the gameplay input gate");
+                for (int i = 0; i < 3; i++)
+                {
+                    Set(arena, "weeklyContract", openingWeek + i);
+                    var restricted = WaveSpawner.WeeklyRestriction(openingWeek + i);
+                    Check(WaveSpawner.WeeklyBlocks(restricted) && !TipsManager.Allows(restricted), "Weekly action is blocked: " + restricted);
+                    if (restricted == TipsManager.GuideAction.Heal) Check(!player.UseHealingPotion(), "Potion cannot be spent in the no-potion challenge");
+                    if (restricted == TipsManager.GuideAction.Dash) Check(!player.TryDash(), "No-dash rule reaches the player");
+                }
+                Set(arena, "weeklyContract", heldRule);
+                ui.ToggleMenu(); float pausedTime = Get<float>(arena, "weeklyElapsed");
+                Call(arena, "UpdateSortie");
+                Check(pausedTime == Get<float>(arena, "weeklyElapsed"), "Pause does not count against the record");
+                ui.StartGame();
+                arena.Shaula.TakeDamage(100000);
+                Next(); break;
+            case 31:
+                if (!arena.IsArenaCleared) return;
+                int finishedWeek = Get<int>(arena, "weeklyContract");
+                int best = WaveSpawner.WeeklyBest(finishedWeek);
+                Check(best > 0 && Get<TMP_Text>(arena, "sortieHint").text.Contains(WaveSpawner.FormatRaceTime(best)),
+                    "Weekly win displays and saves a personal time");
+                Check(WaveSpawner.ClearedSorties == 4 && GameProgress.IsValid(YG2.saves, "guest"), "Weekly data keeps campaign and backup valid");
+                ReloadSortie(); break;
+            case 32:
+                Check(arena.IsArenaCleared && WaveSpawner.CurrentSortie == WaveSpawner.Sortie.Weekly
+                    && Get<TMP_Text>(arena, "sortieHint").text.Contains(WaveSpawner.FormatRaceTime(WaveSpawner.WeeklyBest(Get<int>(arena, "weeklyContract")))),
+                    "Reload restores the completed result without awarding a second victory");
+                var stats = UnityEngine.Object.FindObjectOfType<Stats>();
+                Check(stats.AchievementProgress(Stats.AchievementMetric.WeeklyWins) == 1, "A completed checkpoint cannot add another achievement win");
+                int winId = Stats.Achievements.ToList().FindIndex(goal => goal.Metric == Stats.AchievementMetric.WeeklyWins);
+                player.totalCoins = 20;
+                Check(stats.TryClaimAchievement(winId, player) && !stats.TryClaimAchievement(winId, player) && player.totalCoins == 420,
+                    "New achievement pays exactly once");
+                player.TeleportPlayerHome();
+                // Model a fresh tutorial in this disposable profile.
+                foreach (string key in new[] { "Done", "ArenaDone", "Step", "Result", "Supplies", "Loot" })
+                    RedefineYG.PlayerPrefs.DeleteKey("GuidedTutorial.v1." + key);
+                ReloadSortie(); break;
+            case 33:
+                var quick = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => g.CurrentStep == TipsManager.GuideStep.FirstCrystal);
+                var first = Get<ArenaFeature>(quick, "firstCrystal");
+                Check(TipsManager.IsFirstPatrolActive && first != null && first.IsRiftTarget, "Fresh game begins at a breakable crystal");
+                Check(Get<int>(UnityEngine.Object.FindObjectOfType<Shop>(), "videoCoinsReward") == 1000, "Serialized merchant reward is 1000");
+                coins = player.totalCoins;
+                Check(first.transform.parent == null && Mathf.Approximately(first.transform.lossyScale.x, 1f), "First crystal uses world units independent of UI scale");
+                var crystalSprite = first.GetComponent<SpriteRenderer>();
+                var ground = GameObject.Find("Ground").GetComponent<TilemapRenderer>();
+                Check(crystalSprite.sprite != null && crystalSprite.sortingLayerID == ground.sortingLayerID
+                    && crystalSprite.sortingOrder > ground.sortingOrder, "The first crystal draws above the actual camp ground");
+                var phone = UnityEngine.Object.FindObjectOfType<MobileControls>();
+                var aim = phone.ResolveShotDirection();
+                Check(Vector2.Dot(aim.normalized, ((Vector2)(first.transform.position - player.transform.position)).normalized) > .97f,
+                    "Default touch shot targets the first crystal at the spawn point");
+                player.crossbowController.Shoot(aim);
+                Next(); break;
+            case 34:
+                var patrol = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => Get<bool>(g, "guidedTutorial"));
+                if (patrol.CurrentStep != TipsManager.GuideStep.FirstDodge)
+                {
+                    if (Time.frameCount - frame < 180) return;
+                    throw new Exception("First shot did not hit the crystal at camp");
+                }
+                Check(player.TryDash(), "After the first shot a real dash advances the fight");
+                Check(patrol.CurrentStep == TipsManager.GuideStep.FirstLoot, "A dodge unlocks the dropped coin");
+                Next(); break;
+            case 35:
+                var lootLesson = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => Get<bool>(g, "guidedTutorial"));
+                if (lootLesson.CurrentStep == TipsManager.GuideStep.FirstLoot)
+                {
+                    var drop = Get<Coin>(lootLesson, "trainingCoin");
+                    var campGround = GameObject.Find("Ground").GetComponent<TilemapRenderer>();
+                    Check(drop.GetComponent<SpriteRenderer>().sortingOrder > campGround.sortingOrder
+                        && Mathf.Approximately(drop.transform.position.z, player.transform.position.z), "The first coin draws above camp terrain on the player's world plane");
+                    MoveHero(drop.transform.position);
+                }
+                Next(); break;
+            case 36:
+                var traderLesson = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => Get<bool>(g, "guidedTutorial"));
+                if (traderLesson.CurrentStep != TipsManager.GuideStep.FirstTrader) return;
+                Check(player.totalCoins == coins + 10, "The first shop hint appears after actual loot collection");
+                ReloadSortie(); break;
+            case 37:
+                var restoredGuide = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => Get<bool>(g, "guidedTutorial"));
+                Check(restoredGuide.CurrentStep == TipsManager.GuideStep.FirstTrader && player.totalCoins == coins + 10,
+                    "Restarting the first session preserves progress and cannot duplicate supplies or the coin");
+                restoredGuide.AdvanceGuide();
+                Check(!TipsManager.HasUnfinishedTraining && !TipsManager.IsFirstPatrolActive, "Finishing the short route opens all camp actions");
+                restoredGuide.RestartGuide();
+                Check(restoredGuide.CurrentStep == TipsManager.GuideStep.Welcome, "The full tutorial is available from settings");
+                restoredGuide.SkipGuide();
+                StartSortieFromMenu(WaveSpawner.Sortie.Breach);
+                player.hp = 0; Call(player, "DeadPlayer");
+                var death = UnityEngine.Object.FindObjectOfType<GameMonetization>();
+                var promise = Get<Button>(death, "continueButton").transform.parent.Find("ForestRewardNote").GetComponent<TMP_Text>();
+                string status = Get<TMP_Text>(death, "deathStatus").text;
+                if (status != GameLocalization.Text("Посмотрите видео, чтобы продолжить вылазку с полным здоровьем")
+                    || promise.text != GameLocalization.Text("Та же вылазка · полное здоровье"))
+                    throw new InvalidOperationException($"Unexpected defeat UI for {WaveSpawner.CurrentSortie}: '{status}' / '{promise.text}', awaiting={death.IsAwaitingContinue}");
+                Check(true, "Defeat and revive labels refer to the active sortie");
+                death.ReturnToCamp();
+                Check(!player.IsAwaitingRevive && WaveSpawner.CurrentSortie == WaveSpawner.Sortie.None && WaveSpawner.ClearedSorties == 4,
+                    "Returning to camp after defeat keeps previously earned unlocks");
+                Finish(true, "Garrison, quick first fight, weekly boss, saves, records and achievement rewards passed.");
+                break;
+        }
+    }
+
     static void CheckGameplayChanges(MobileControls controls)
     {
         CheckHudRefresh(controls); CheckMobCoins(); CheckHudScaling(controls); CheckShopScaling(); CheckOtherUiScaling(); MeasureHud(controls);
@@ -627,6 +1095,20 @@ public static class RuStoreChecks
         Directory.CreateDirectory("Builds/RuStoreValidation/Previews");
         var menuViewport = UnityEngine.Object.FindObjectsOfType<RectTransform>()
             .First(value => value.gameObject.scene == scene && value.name == (scene.name == "Menu" ? "RuStoreBannerSafeContent" : "RuStorePauseSafeContent"));
+        bool titleScreen = scene.name == "Menu";
+        var actions = menuViewport.GetComponentsInChildren<Button>(true);
+        var names = new[] { "Play", "GarrisonSorties", titleScreen ? "ForestSettingsButton" : "Setings",
+            titleScreen ? "MainControlsSettings" : "PauseControlsSettings" };
+        var navRects = names.Select(name => (RectTransform)actions.Single(button => button.name == name).transform).ToList();
+        navRects.Add((RectTransform)navRects[0].parent);
+        var slots = navRects.Select(rect => new Vector4(rect.anchorMin.x, rect.anchorMin.y, rect.anchorMax.x, rect.anchorMax.y)).ToArray();
+        var scaler = menuViewport.GetComponentInParent<Canvas>().rootCanvas.GetComponent<CanvasScaler>();
+        if (titleScreen)
+        {
+            mainNavigationSlots = slots; mainNavigationResolution = scaler.referenceResolution; mainNavigationMatch = scaler.matchWidthOrHeight;
+        }
+        else Check(mainNavigationSlots.SequenceEqual(slots) && mainNavigationResolution == scaler.referenceResolution
+            && mainNavigationMatch == scaler.matchWidthOrHeight, "Title and pause use identical action slots and typography scale");
         CheckWindowPositions(null, menuViewport.Cast<Transform>().Where(child => child.gameObject.activeSelf).ToArray());
         openSettings();
         var settingsViewport = settings.transform.Find("RuStoreSettingsSafeContent");
@@ -723,7 +1205,13 @@ public static class RuStoreChecks
                 CaptureLayout(prefix + "-controls.png", size, scene, "RuStoreControlsSafeContent", backdrop: Get<GameObject>(mobile, "settingsBackdrop").transform);
                 CheckLayoutTouches(mobile, prefix, size);
                 Get<Button>(mobile, "closeControlsSettingsButton").onClick.Invoke();
-                Check(settings.activeSelf && !mobile.IsControlsSettingsOpen, "Control customization Back returns to settings");
+                Check(!settings.activeSelf && ui.IsMenuOpen && !mobile.IsControlsSettingsOpen,
+                    "Direct control customization returns to pause in one tap");
+                openSettings();
+                Get<Button>(mobile, "controlsSettingsButton").onClick.Invoke();
+                Get<Button>(mobile, "closeControlsSettingsButton").onClick.Invoke();
+                Check(settings.activeSelf && ui.IsMenuOpen && !mobile.IsControlsSettingsOpen,
+                    "Control customization opened through settings returns to settings");
             }
             closeSettings();
         }

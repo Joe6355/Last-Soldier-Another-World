@@ -43,6 +43,17 @@ public sealed partial class ShaulaBoss
         if (!TailIntact || !CanAct) yield break;
         PoseFrame(3); Sound("laser-fire", .9f);
         Vector2 end = RayEnd(origin, direction);
+        if (owner.TryReflectSortieLaser(origin, end, out var crystal))
+        {
+            DamageLine(origin, crystal, .14f, 38, 0);
+            StartCoroutine(WhiteLaser(origin, crystal, crystal));
+            StartCoroutine(WhiteLaser(crystal, Center, Center));
+            Sound("laser-impact"); Burst(Center, 18, .8f);
+            IsMirrorStunned = true;
+            yield return Recovery(3f);
+            IsMirrorStunned = false;
+            yield break;
+        }
         bool hit = DamageLine(origin, end, .14f, 38, 0);
         Vector2 impact = hit ? ClosestOnLine(PlayerPoint, origin, end) : end;
         StartCoroutine(WhiteLaser(origin, end, impact));

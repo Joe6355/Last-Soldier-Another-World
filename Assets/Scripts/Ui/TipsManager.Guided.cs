@@ -10,7 +10,8 @@ public partial class TipsManager
     public enum GuideAction { Move, Fire, Collect, Arrow, Dash, Shield, Heal, Utilities, Mirror, Interact, Goods, Quantity, Purchase, Upgrades, Upgrade, Mode }
     // Keep the first sixteen values unchanged for existing saved lessons.
     public enum GuideStep { Welcome, Move, Fire, Loot, Arrow, Dash, Shield, Heal, Utilities, Mirror, Merchant, Goods, Quantity, UpgradeTab, Health, Finished,
-        ArenaPortal, ArenaIntro, ArenaCombat, ArenaLoot, ArenaBreak, ArenaReturn, ArenaFinished, CrimsonArena }
+        ArenaPortal, ArenaIntro, ArenaCombat, ArenaLoot, ArenaBreak, ArenaReturn, ArenaFinished, CrimsonArena,
+        FirstCrystal, FirstDodge, FirstLoot, FirstTrader }
     [Header("Наглядное обучение")]
     [SerializeField] private bool guidedTutorial;
     [SerializeField] private PlayerController player;
@@ -39,6 +40,8 @@ public partial class TipsManager
     private float distanceMoved, potionStartHp, shieldPractice;
     private int hits, purchaseArrows, purchaseCoins, healthLevel;
     private Slime trainingTarget;
+    private ArenaFeature firstCrystal;
+    private bool IsFirstPatrol => step >= GuideStep.FirstCrystal;
     private Coin trainingCoin;
     private readonly List<Slime> arenaPracticeEnemies = new List<Slime>();
     private int arenaKills, returnMirrorCount;
@@ -48,16 +51,23 @@ public partial class TipsManager
     private Cinemachine.CinemachineVirtualCamera lessonCamera;
     private static bool GuideInstalled => guide != null;
     public static bool IsGuideActive => guide != null && guide.running;
+    public static bool HasUnfinishedTraining => guide != null &&
+        (Prefs.GetInt(Prefix + "Done", 0) == 0 || Prefs.GetInt(Prefix + "ArenaDone", 0) == 0);
+    public static bool IsFirstPatrolActive => IsGuideActive && guide.IsFirstPatrol;
     public GuideStep CurrentStep => step;
     public bool HasStepResult => result;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetGuide() { guide = null; displayTipEvent = null; disabeTipEvent = null; }
     public static bool Allows(GuideAction action)
     {
+        if (WaveSpawner.WeeklyBlocks(action)) return false;
         if (!IsGuideActive) return true;
         if (guide.result) return false;
         return guide.step switch
         {
+            GuideStep.FirstCrystal or GuideStep.FirstDodge => action == GuideAction.Move || action == GuideAction.Fire || action == GuideAction.Dash,
+            GuideStep.FirstLoot => action == GuideAction.Move || action == GuideAction.Collect,
+            GuideStep.FirstTrader => true,
             GuideStep.Move => action == GuideAction.Move,
             GuideStep.Fire => action == GuideAction.Fire,
             GuideStep.Loot => action == GuideAction.Move || action == GuideAction.Collect,
@@ -125,11 +135,14 @@ public partial class TipsManager
         replayButton.interactable = canReplay;
         if (settingsReplayButton != null) settingsReplayButton.interactable = canReplay;
         if (!ready && GameProgress.IsReady) { ready = true; RestoreExerciseHealth(); }
-        if (ready && !running && (Prefs.GetInt(Prefix + "Done", 0) == 0 || Prefs.GetInt(Prefix + "ArenaDone", 0) == 0) && !Suspended
+        if (ready && !running && HasUnfinishedTraining && !Suspended
             && !(waves != null && waves.IsRunning)) BeginGuide(false);
         if (!running) return;
         if (Suspended) { PositionGuide(null, null, false, true); return; }
         if (!prepared) PrepareStep();
+        if (step == GuideStep.FirstTrader && shop.IsOpen) { EndGuide(keepShopOpen: true); return; }
+        if (step == GuideStep.FirstCrystal && player.crossbowController.GetArrowCount(0) == 0)
+            player.crossbowController.AddArrows(0, 1);
         if (guideLastPlatformTouch != controls.UseTouch) RenderCurrent();
         if (!result && step == GuideStep.Move)
         {
@@ -146,13 +159,23 @@ public partial class TipsManager
         RefreshTarget();
         if (!result && step == GuideStep.Quantity) RenderCurrent();
         PositionGuide(result ? null : targetUi, targetWorld,
-            !result && (step == GuideStep.ArenaPortal || step == GuideStep.ArenaCombat || step == GuideStep.ArenaReturn
+            !result && (IsFirstPatrol || step == GuideStep.ArenaPortal || step == GuideStep.ArenaCombat || step == GuideStep.ArenaReturn
                 || !controls.UseTouch && (step == GuideStep.Fire || step == GuideStep.Move || step == GuideStep.Loot || step == GuideStep.Dash || step == GuideStep.Merchant || step == GuideStep.ArenaLoot)), false);
     }
     private void BeginGuide(bool repeating)
     {
         replay = repeating; running = true; result = false; prepared = false; bypass = false;
-        step = repeating ? GuideStep.Welcome : (GuideStep)Mathf.Clamp(Prefs.GetInt(Prefix + "Step", 0), 0, (int)GuideStep.CrimsonArena);
+        step = repeating ? GuideStep.Welcome : (GuideStep)Mathf.Clamp(Prefs.GetInt(Prefix + "Step", 0), 0, (int)GuideStep.FirstTrader);
+#if LAST_SOLDIER_RUSTORE
+        if (!repeating && step == GuideStep.Welcome && !Prefs.HasKey(Prefix + "Step") && !Prefs.HasKey(Prefix + "Supplies")
+            && Prefs.GetInt(Prefix + "Done", 0) == 0 && Prefs.GetInt("ArenaRunActive", 0) == 0)
+        {
+            step = GuideStep.FirstCrystal;
+            GiveStartingSupplies();
+            SaveStage();
+            GameProgress.SaveNow();
+        }
+#endif
         if (!repeating && Prefs.GetInt(Prefix + "Done", 0) == 1 && step < GuideStep.ArenaPortal)
         {
             step = GuideStep.ArenaPortal;
@@ -178,33 +201,37 @@ public partial class TipsManager
         if (step == GuideStep.ArenaPortal && bypass) { EndGuide(); return; }
         if (step == GuideStep.Welcome)
         {
-            if (!replay && Prefs.GetInt(Prefix + "Supplies", 0) == 0)
-            {
-                Prefs.SetInt(Prefix + "Supplies", 1); player.AddCoin(200);
-                var bow = player.crossbowController;
-                if (bow.GetArrowCount(0) < 20) bow.AddArrows(0, 20 - bow.GetArrowCount(0));
-                if (bow.GetArrowCount(1) < 3) bow.AddArrows(1, 3 - bow.GetArrowCount(1));
-                if (player.PotionCount < 1) player.AddPoitonHeal(1);
-                if (player.MirrorCount < 1) player.AddMirorr(1);
-            }
+            if (!replay) GiveStartingSupplies();
         }
         else if (step == GuideStep.Finished)
         {
             Prefs.SetInt(Prefix + "Done", 1); shop.CloseShop();
         }
         else if (step == GuideStep.ArenaIntro || step == GuideStep.ArenaBreak || step == GuideStep.ArenaFinished) { }
-        else if (step == GuideStep.CrimsonArena) { EndGuide(); return; }
+        else if (step == GuideStep.CrimsonArena || step == GuideStep.FirstTrader) { EndGuide(); return; }
         else if (!result && !bypass) return;
         if (step == GuideStep.ArenaCombat && bypass) ClearArenaPractice();
         controls.ResetInput(); step++; result = false; bypass = false; outcome = null; prepared = false;
         SaveStage(); PrepareStep(); GameProgress.SaveNow();
     }
+    private void GiveStartingSupplies()
+    {
+        if (Prefs.GetInt(Prefix + "Supplies", 0) != 0) return;
+        Prefs.SetInt(Prefix + "Supplies", 1);
+        player.AddCoin(200);
+        var bow = player.crossbowController;
+        if (bow.GetArrowCount(0) < 20) bow.AddArrows(0, 20 - bow.GetArrowCount(0));
+        if (bow.GetArrowCount(1) < 3) bow.AddArrows(1, 3 - bow.GetArrowCount(1));
+        if (player.PotionCount < 1) player.AddPoitonHeal(1);
+        if (player.MirrorCount < 1) player.AddMirorr(1);
+    }
+
     public void SkipGuide() { if (running && !Suspended) EndGuide(); }
-    private void EndGuide()
+    private void EndGuide(bool keepShopOpen = false)
     {
         bool inArena = waves != null && (waves.IsTutorialWave || waves.ContainsArenaPoint(player.transform.position))
             || step >= GuideStep.ArenaIntro && step <= GuideStep.ArenaReturn;
-        CleanExercise(); shop.CloseShop();
+        CleanExercise(); if (!keepShopOpen) shop.CloseShop();
         if (inArena && campSpawn != null) MoveGuidePlayer(campSpawn.position);
         running = false; controls.ResetInput(); guideRoot.gameObject.SetActive(false);
         Prefs.SetInt(Prefix + "Done", 1);
@@ -222,6 +249,7 @@ public partial class TipsManager
     private void EnableGuided() { if (guidedTutorial && guideRoot != null) guide = this; }
     private void CleanExercise()
     {
+        if (firstCrystal != null) Destroy(firstCrystal.gameObject);
         if (trainingTarget != null) Destroy(trainingTarget.gameObject);
         if (trainingCoin != null) Destroy(trainingCoin.gameObject);
         trainingTarget = null; trainingCoin = null;
@@ -253,6 +281,7 @@ public partial class TipsManager
     {
         prepared = true;
         if (result) { RenderCurrent(); return; }
+        if (IsFirstPatrol) { PrepareFirstPatrol(); RenderCurrent(); return; }
         if (step == GuideStep.Move) { movementStart = player.transform.position; distanceMoved = 0; }
         if (step == GuideStep.Fire)
         {
@@ -340,6 +369,47 @@ public partial class TipsManager
         }
         RenderCurrent();
     }
+    private void PrepareFirstPatrol()
+    {
+        var bow = player.crossbowController;
+        if (step == GuideStep.FirstCrystal)
+        {
+            bow.RestoreTutorialSelection();
+            firstCrystal = WaveSpawner.CreateRiftCrystal(null, player.transform.position + Vector3.down * 2f, player, null, () =>
+            {
+                if (!running || step != GuideStep.FirstCrystal) return;
+                FindObjectOfType<Stats>()?.RecordAchievementEvent(Stats.AchievementMetric.RiftCrystals);
+                AdvanceFirstPatrol(GuideStep.FirstDodge);
+            });
+        }
+        else if (step == GuideStep.FirstDodge)
+        {
+            trainingTarget = Instantiate(trainingSlimePrefab, player.transform.position + new Vector3(2.3f, -.4f), Quaternion.identity);
+            trainingTarget.ConfigureTrainingTarget((_, killed) =>
+            {
+                if (killed && running && step == GuideStep.FirstDodge) AdvanceFirstPatrol(GuideStep.FirstLoot);
+            }, Mathf.Max(1, bow.ArrowDamage(0)), true);
+        }
+        else if (step == GuideStep.FirstLoot)
+        {
+            // The interpolated sprite may still be at the pre-dash position.
+            Vector2 heroPosition = player.GetComponent<Rigidbody2D>().position;
+            Vector2 toSlime = trainingTarget != null ? (Vector2)trainingTarget.transform.position - heroPosition : Vector2.right;
+            Vector2 drop = heroPosition + (toSlime.sqrMagnitude > .01f ? toSlime.normalized : Vector2.right) * 2f;
+            if (trainingTarget != null) { trainingTarget.gameObject.SetActive(false); Destroy(trainingTarget.gameObject); }
+            trainingCoin = Instantiate(trainingCoinPrefab, new Vector3(drop.x, drop.y, player.transform.position.z), Quaternion.identity);
+            trainingCoin.ConfigureTrainingCoin(10, () => AdvanceFirstPatrol(GuideStep.FirstTrader));
+        }
+    }
+
+    private void AdvanceFirstPatrol(GuideStep next)
+    {
+        step = next;
+        prepared = false;
+        SaveStage();
+        GameProgress.SaveNow();
+    }
+
     private void MoveGuidePlayer(Vector3 position)
     {
         Vector3 delta = position - player.transform.position;
@@ -396,7 +466,8 @@ public partial class TipsManager
     }
     private void OnAction(GuideAction action)
     {
-        if (step == GuideStep.Arrow && action == GuideAction.Arrow && player.crossbowController.SelectedArrowIndex == 1) Complete("Зелёные стрелы отравляют обычных врагов. Красные святые стрелы ранят только красных врагов, а остальных лечат. У каждого типа свой запас.");
+        if (step == GuideStep.FirstDodge && action == GuideAction.Dash) AdvanceFirstPatrol(GuideStep.FirstLoot);
+        else if (step == GuideStep.Arrow && action == GuideAction.Arrow && player.crossbowController.SelectedArrowIndex == 1) Complete("Зелёные стрелы отравляют обычных врагов. Красные святые стрелы ранят только красных врагов, а остальных лечат. У каждого типа свой запас.");
         else if (step == GuideStep.Dash && action == GuideAction.Dash) Complete($"Рывок выполнен. Выносливость: {player.stamina:0} / {player.maxStamina:0}; она восстанавливается сама.");
         else if (step == GuideStep.Shield && action == GuideAction.Shield)
         {
@@ -417,6 +488,14 @@ public partial class TipsManager
         targetUi = null; targetWorld = null;
         if (step == GuideStep.CrimsonArena) { targetWorld = crimsonEntrance; return; }
         if (step == GuideStep.ArenaPortal) { if (!result) targetWorld = arenaEntrance != null ? arenaEntrance.transform : null; return; }
+        if (IsFirstPatrol)
+        {
+            if (step == GuideStep.FirstCrystal) targetWorld = firstCrystal != null ? firstCrystal.transform : null;
+            else if (step == GuideStep.FirstDodge) targetWorld = trainingTarget != null ? trainingTarget.transform : null;
+            else if (step == GuideStep.FirstLoot) targetWorld = trainingCoin != null ? trainingCoin.transform : null;
+            else targetWorld = shop.transform;
+            return;
+        }
         if (step == GuideStep.ArenaIntro || step == GuideStep.ArenaBreak) { targetUi = waves != null ? waves.TutorialHud : null; return; }
         if (step == GuideStep.ArenaCombat)
         {
@@ -444,6 +523,16 @@ public partial class TipsManager
     {
         bool touch = controls.UseTouch;
         guideLastPlatformTouch = touch;
+        if (IsFirstPatrol)
+        {
+            string title = step == GuideStep.FirstCrystal ? "Разбей кристалл" : step == GuideStep.FirstDodge ? "Слайм приближается" :
+                step == GuideStep.FirstLoot ? "Подбери добычу" : "Припасы в лагере";
+            string hint = step == GuideStep.FirstCrystal ? (touch ? "Коснись «Огонь». Арбалет сам выберет цель." : "Наведи прицел на кристалл и выстрели.") :
+                step == GuideStep.FirstDodge ? (touch ? "Нажми «Рывок» или подстрели слайма." : "Уйди рывком с Shift или выстрели.") :
+                step == GuideStep.FirstLoot ? "Подойди к выпавшей монете." : "У торговца можно потратить добычу на стрелы. Вылазки доступны в меню.";
+            RenderGuide(title, hint, "Первая вылазка", "Готово", step == GuideStep.FirstTrader);
+            return;
+        }
         string[] titles = { "Добро пожаловать!", "Движение", "Первый бой", "Собери добычу", "Выбор стрел", "Рывок", "Защита", "Зелье лечения", "Быстрые предметы", "Возвращение в лагерь", "Познакомься с торговцем", "Покупка стрел", "Количество и цена", "Улучшения героя", "Стань сильнее", "Теперь на арену!",
             "Портал на арену", "Учебная волна 0", "Зачисти волну", "Добыча после боя", "Между волнами", "Бесплатно в лагерь", "Обучение завершено!", "Красная арена" };
         string body = outcome ?? (step switch
@@ -456,7 +545,11 @@ public partial class TipsManager
             GuideStep.Dash => touch ? "Нажми «Рывок». Он быстро перемещает героя и тратит выносливость." : "Направь мышь в нужную сторону и нажми Shift. Рывок тратит выносливость.",
             GuideStep.Shield => touch ? "Нажми «Щит», чтобы поднять его. Повторное нажатие опускает щит." : "Удерживай Space, чтобы поднять щит. Он поглощает урон и замедляет движение.",
             GuideStep.Heal => touch ? "Для упражнения немного снизилось HP. Нажми кнопку зелья — здоровье восстановится." : "Для упражнения немного снизилось HP. Нажми H — зелье восстановит здоровье.",
+#if LAST_SOLDIER_RUSTORE
+            GuideStep.Utilities => "Открой сумку. В ней лежит зеркало переноса.",
+#else
             GuideStep.Utilities => "Нажми «•••», чтобы открыть быстрые предметы. Здесь находится зеркало переноса.",
+#endif
             GuideStep.Mirror => touch ? "Удерживай кнопку зеркала до заполнения полоски. Это вернёт тебя в лагерь." : "Удерживай E до заполнения полоски. Это вернёт тебя в лагерь.",
             GuideStep.Merchant => touch ? "Нажми плашку «Торговец». Магазин откроется, бой остановится." : "Нажми плашку «Торговец» мышкой или клавишу F. Магазин откроется на паузе.",
             GuideStep.Goods => "Нажми цену обычных стрел. Откроется выбор количества наборов.",

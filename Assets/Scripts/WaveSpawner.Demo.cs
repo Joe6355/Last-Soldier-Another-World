@@ -21,7 +21,7 @@ public partial class WaveSpawner
 
     private bool CanUseDemo => GameProgress.DemoToolsAvailable && GameProgress.IsReady && !YG.YG2.isPauseGame
         && !YG.YG2.nowAdsShow && !TipsManager.IsGuideActive && !tutorialWave && ActiveArena == this && IsRunning
-        && arenaPlayer != null && arenaPlayer.hp > 0 && !arenaPlayer.IsAwaitingRevive;
+        && sortie == Sortie.None && arenaPlayer != null && arenaPlayer.hp > 0 && !arenaPlayer.IsAwaitingRevive;
 
     private void UpdateDemoControls()
     {

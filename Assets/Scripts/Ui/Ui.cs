@@ -122,7 +122,25 @@ public partial class Ui : MonoBehaviour
         startWhenReady = false;
         if (playerController.IsAwaitingRevive) PauseForDeath();
         else StartGame();
+#if LAST_SOLDIER_RUSTORE
+        if (RuStoreMenu.TakeSortiesRequest(out bool weekly) && !playerController.IsAwaitingRevive)
+            StartCoroutine(OpenGarrisonOnArrival(weekly));
+#endif
     }
+
+#if LAST_SOLDIER_RUSTORE
+    private IEnumerator OpenGarrisonOnArrival(bool weekly)
+    {
+        // Let the arena and tutorial restore their state before checking mission availability.
+        yield return null;
+        while (YG.YG2.isPauseGame || YG.YG2.nowAdsShow || mobileOrientationPaused) yield return null;
+        if (playerController.IsAwaitingRevive) yield break;
+        if (!isMenuOpen) ToggleMenu();
+        if (!isMenuOpen) yield break;
+        if (weekly) RuStoreMenu.OpenWeekly();
+        else RuStoreMenu.OpenSorties();
+    }
+#endif
 
     public bool BeginTrade(Shop shop)
     {

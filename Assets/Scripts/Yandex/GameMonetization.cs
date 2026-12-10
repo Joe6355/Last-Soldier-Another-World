@@ -104,6 +104,12 @@ public sealed class GameMonetization : MonoBehaviour
         var waves = WaveSpawner.ActiveArena;
         string wave = waves != null && waves.IsRunning ? "Волна " + waves.CurrentWaveNumber + " сохранена. " : "";
         deathStatus.text = wave + "Посмотрите видео, чтобы продолжить с полным здоровьем";
+#if LAST_SOLDIER_RUSTORE
+        bool inSortie = WaveSpawner.CurrentSortie != WaveSpawner.Sortie.None;
+        if (inSortie) deathStatus.text = GameLocalization.Text("Посмотрите видео, чтобы продолжить вылазку с полным здоровьем");
+        var promise = deathStatus.transform.parent.Find("ForestRewardNote")?.GetComponent<TMP_Text>();
+        if (promise != null) promise.text = GameLocalization.Text(inSortie ? "Та же вылазка · полное здоровье" : "Та же волна · полное здоровье");
+#endif
         SetButtons(true);
         GameProgress.SaveNow();
         return true;

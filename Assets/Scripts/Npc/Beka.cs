@@ -87,6 +87,9 @@ public class Beka : MonoBehaviour
 
     private void Start()
     {
+#if LAST_SOLDIER_RUSTORE
+        RuStoreMenu.StyleWindow(panelShop.transform);
+#endif
         crossbowController = FindObjectOfType<CrossbowController>();
         panelShop.SetActive(false);
 

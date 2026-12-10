@@ -371,17 +371,25 @@ public static class CrimsonArenaChecks
         var second = Get<GameObject>(red, "bossHPBar15").GetComponent<RectTransform>();
         foreach (var panel in new[] { first, second })
         {
+#if LAST_SOLDIER_RUSTORE
+            Check(panel.anchorMin.y > .5f && panel.anchorMax.y <= .84f && panel.pivot.y == 1, "Paired boss health is anchored below the objective: " + panel.name);
+#else
             Check(panel.anchorMin.y == 0 && panel.anchorMax.y == 0 && panel.pivot.y == 0, "Paired boss health is bottom anchored: " + panel.name);
+#endif
             var corners = new Vector3[4]; panel.GetWorldCorners(corners);
             var canvas = panel.GetComponentInParent<Canvas>();
             var uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             float bottom = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[0]).y;
             float top = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[1]).y;
+#if LAST_SOLDIER_RUSTORE
+            Check(bottom > Screen.height * .5f && top <= Screen.safeArea.yMax, "Paired boss health leaves the lower playfield clear: " + panel.name);
+#else
             Check(bottom >= Screen.safeArea.yMin && top < Screen.height * .25f, "Paired boss health stays near the safe bottom: " + panel.name);
+#endif
             foreach (var label in panel.GetComponentsInChildren<TMPro.TMP_Text>())
             { label.ForceMeshUpdate(); Check(!label.isTextOverflowing && !label.raycastTarget, "Paired boss label fits without blocking input: " + label.text); }
         }
-        Check(second.anchoredPosition.y >= first.anchoredPosition.y + first.rect.height * first.localScale.y, "The two bottom boss health panels never overlap");
+        Check(Mathf.Abs(second.anchoredPosition.y - first.anchoredPosition.y) >= first.rect.height * first.localScale.y, "The two boss health panels never overlap");
     }
     static void Capture(string name, Vector3 point, float size)
     {

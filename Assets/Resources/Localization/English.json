@@ -2091,6 +2091,290 @@
     {
       "ru": "Касание — автонаводка. Удержание — прицел.",
       "en": "Tap: auto-aim. Hold: manual aim."
+    },
+    {
+      "ru": "Вылазки гарнизона",
+      "en": "Garrison sorties"
+    },
+    {
+      "ru": "Разлом гарнизона",
+      "en": "Garrison Rift"
+    },
+    {
+      "ru": "Прорыв",
+      "en": "Breach"
+    },
+    {
+      "ru": "Пропавший обоз",
+      "en": "Lost Convoy"
+    },
+    {
+      "ru": "Последний огонь",
+      "en": "The Last Fire"
+    },
+    {
+      "ru": "Испытание Шаулы",
+      "en": "Shaula’s Trial"
+    },
+    {
+      "ru": "Разбей три кристалла, из которых выходят монстры.",
+      "en": "Shatter the three crystals that summon monsters."
+    },
+    {
+      "ru": "Найди два ящика и доставь их по одному к знамени аванпоста.",
+      "en": "Carry both crates to the outpost banner, one at a time."
+    },
+    {
+      "ru": "Дай костру прогореть 25 секунд. Враги рядом гасят огонь.",
+      "en": "Tend the fire for 25 seconds. Nearby enemies put it out."
+    },
+    {
+      "ru": "Заведи луч Шаулы в кристалл. Пока она оглушена, бей по панцирю.",
+      "en": "Lure Shaula’s beam into a crystal. Strike her shell while she is stunned."
+    },
+    {
+      "ru": "Нашивка «Страж разлома»",
+      "en": "Rift Warden patch"
+    },
+    {
+      "ru": "Шаула разлома",
+      "en": "Rift Shaula"
+    },
+    {
+      "ru": "Получена нашивка «Страж разлома»",
+      "en": "Rift Warden patch earned"
+    },
+    {
+      "ru": "Вылазка завершена",
+      "en": "Sortie complete"
+    },
+    {
+      "ru": "Возвращайся в лагерь через портал",
+      "en": "Take the portal back to camp"
+    },
+    {
+      "ru": "Открыта вылазка «{0}»",
+      "en": "Unlocked “{0}”"
+    },
+    {
+      "ru": "Разбей кристаллы разлома",
+      "en": "Shatter the rift crystals"
+    },
+    {
+      "ru": "Отнеси ящик к знамени",
+      "en": "Carry the crate to the banner"
+    },
+    {
+      "ru": "Подбери ящик с припасами",
+      "en": "Pick up a supply crate"
+    },
+    {
+      "ru": "Держись у костра и отгоняй врагов",
+      "en": "Stay by the fire and drive enemies away"
+    },
+    {
+      "ru": "Шаула оглушена! Бей по панцирю",
+      "en": "Shaula is stunned! Strike her shell"
+    },
+    {
+      "ru": "Направь луч Шаулы в кристалл",
+      "en": "Lure Shaula’s beam into a crystal"
+    },
+    {
+      "ru": "Закрыто",
+      "en": "Locked"
+    },
+    {
+      "ru": "Повторить",
+      "en": "Replay"
+    },
+    {
+      "ru": "В бой",
+      "en": "Start"
+    },
+    {
+      "ru": "Нашивка",
+      "en": "Patch"
+    },
+    {
+      "ru": "монет",
+      "en": "coins"
+    },
+    {
+      "ru": "Пройдено",
+      "en": "Cleared"
+    },
+    {
+      "ru": "Награда за первое прохождение",
+      "en": "Rewards are granted on the first clear"
+    },
+    {
+      "ru": "Начать вылазку можно из лагеря после обучения",
+      "en": "Start a sortie from camp after training"
+    },
+    {
+      "ru": "Посмотрите видео, чтобы продолжить вылазку с полным здоровьем",
+      "en": "Watch a video to continue this sortie at full health"
+    },
+    {
+      "ru": "Изменить имя",
+      "en": "Edit name"
+    },
+    {
+      "ru": "Последний солдат",
+      "en": "The Last Soldier"
+    },
+    {
+      "ru": "Волны",
+      "en": "Waves"
+    },
+    {
+      "ru": "Враги",
+      "en": "Enemies"
+    },
+    {
+      "ru": "Ещё",
+      "en": "More"
+    },
+    {
+      "ru": "Та же вылазка · полное здоровье",
+      "en": "Same sortie · full health"
+    },
+    {
+      "ru": "Осколок разлома",
+      "en": "Rift shard"
+    },
+    {
+      "ru": "Разбить первый кристалл",
+      "en": "Shatter your first crystal"
+    },
+    {
+      "ru": "Кристаллобой",
+      "en": "Crystal breaker"
+    },
+    {
+      "ru": "Разбить 12 кристаллов",
+      "en": "Shatter 12 crystals"
+    },
+    {
+      "ru": "По следам обоза",
+      "en": "On the convoy trail"
+    },
+    {
+      "ru": "Завершить вылазку «Пропавший обоз»",
+      "en": "Complete Lost Convoy"
+    },
+    {
+      "ru": "Хранитель огня",
+      "en": "Flame keeper"
+    },
+    {
+      "ru": "Завершить вылазку «Последний огонь»",
+      "en": "Complete Last Fire"
+    },
+    {
+      "ru": "Вызов принят",
+      "en": "Challenge accepted"
+    },
+    {
+      "ru": "Победить босса недели",
+      "en": "Defeat the weekly boss"
+    },
+    {
+      "ru": "Три поединка",
+      "en": "Three duels"
+    },
+    {
+      "ru": "Трижды победить босса недели",
+      "en": "Defeat the weekly boss three times"
+    },
+    {
+      "ru": "Без зелий",
+      "en": "No potions"
+    },
+    {
+      "ru": "Без щита",
+      "en": "No shield"
+    },
+    {
+      "ru": "Без рывка",
+      "en": "No dash"
+    },
+    {
+      "ru": "Босс недели",
+      "en": "Weekly boss"
+    },
+    {
+      "ru": "Рекорда пока нет",
+      "en": "No time recorded"
+    },
+    {
+      "ru": "Личный рекорд: {0}",
+      "en": "Personal best: {0}"
+    },
+    {
+      "ru": "Победа за {0}",
+      "en": "Victory in {0}"
+    },
+    {
+      "ru": "Новое условие каждый понедельник",
+      "en": "A new rule every Monday"
+    },
+    {
+      "ru": "Разбей кристалл",
+      "en": "Shatter the crystal"
+    },
+    {
+      "ru": "Слайм приближается",
+      "en": "Incoming slime"
+    },
+    {
+      "ru": "Подбери добычу",
+      "en": "Pick up the loot"
+    },
+    {
+      "ru": "Припасы в лагере",
+      "en": "Camp supplies"
+    },
+    {
+      "ru": "Коснись «Огонь». Арбалет сам выберет цель.",
+      "en": "Tap Fire. Your crossbow will aim at the target."
+    },
+    {
+      "ru": "Наведи прицел на кристалл и выстрели.",
+      "en": "Aim at the crystal and shoot."
+    },
+    {
+      "ru": "Нажми «Рывок» или подстрели слайма.",
+      "en": "Tap Dash or shoot the slime."
+    },
+    {
+      "ru": "Уйди рывком с Shift или выстрели.",
+      "en": "Press Shift to dash, or shoot."
+    },
+    {
+      "ru": "Подойди к выпавшей монете.",
+      "en": "Move up to the dropped coin."
+    },
+    {
+      "ru": "У торговца можно потратить добычу на стрелы. Вылазки доступны в меню.",
+      "en": "Spend your coins on arrows at the merchant. Find sorties in the menu."
+    },
+    {
+      "ru": "Первая вылазка",
+      "en": "First sortie"
+    },
+    {
+      "ru": "+1000 монет",
+      "en": "+1000 coins"
+    },
+    {
+      "ru": "Сумка",
+      "en": "Bag"
+    },
+    {
+      "ru": "Открой сумку. В ней лежит зеркало переноса.",
+      "en": "Open your bag to find the return mirror."
     }
   ]
 }
