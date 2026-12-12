@@ -64,7 +64,7 @@ public static partial class YandexBuild
         PlayerSettings.Android.keystorePass = File.ReadAllText(signing.passwordFile).Trim();
         PlayerSettings.Android.keyaliasPass = PlayerSettings.Android.keystorePass;
 
-        const string iconPath = "Assets/UI/ForestGarrison/RuStoreIcon.png";
+        const string iconPath = "Assets/UI/ForestGarrison/WinterIcon.png";
         AssetDatabase.ImportAsset(iconPath, ImportAssetOptions.ForceSynchronousImport);
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
         var sizes = PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Android, IconKind.Any);

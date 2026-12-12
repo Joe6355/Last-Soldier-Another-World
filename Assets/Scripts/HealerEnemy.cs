@@ -289,7 +289,7 @@ public class HealerEnemy : Sounds
         Vector2 newPos2D = Vector2.MoveTowards(
             new Vector2(currentPos.x, currentPos.y),
             new Vector2(target.x, target.y),
-            speed * Time.fixedDeltaTime
+            speed * WinterFrost.Speed(this) * Time.fixedDeltaTime
         );
         transform.position = new Vector3(newPos2D.x, newPos2D.y, currentPos.z);
     }

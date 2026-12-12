@@ -2375,6 +2375,278 @@
     {
       "ru": "Открой сумку. В ней лежит зеркало переноса.",
       "en": "Open your bag to find the return mirror."
+    },
+    {
+      "ru": "Снежная осада",
+      "en": "Snow Siege"
+    },
+    {
+      "ru": "Новый год 2027",
+      "en": "New Year 2027"
+    },
+    {
+      "ru": "Вылазки",
+      "en": "Sorties"
+    },
+    {
+      "ru": "Подарки",
+      "en": "Gifts"
+    },
+    {
+      "ru": "Лавка",
+      "en": "Shop"
+    },
+    {
+      "ru": "Облики",
+      "en": "Outfits"
+    },
+    {
+      "ru": "Игрушки {0}/4",
+      "en": "Ornaments {0}/4"
+    },
+    {
+      "ru": "Зима включена",
+      "en": "Winter on"
+    },
+    {
+      "ru": "Включить зиму",
+      "en": "Enable winter"
+    },
+    {
+      "ru": "Спасти праздник",
+      "en": "Save the celebration"
+    },
+    {
+      "ru": "Последнее тепло",
+      "en": "Last embers"
+    },
+    {
+      "ru": "Ледяной разлом",
+      "en": "Frozen rift"
+    },
+    {
+      "ru": "Верни три подарка под ёлку.",
+      "en": "Bring three presents back to the tree."
+    },
+    {
+      "ru": "Зажги два костра. Защищай каждый по 15 секунд.",
+      "en": "Light both fires. Guard each for 15 seconds."
+    },
+    {
+      "ru": "Разбей четыре ледяных кристалла в метели.",
+      "en": "Shatter four ice crystals in the blizzard."
+    },
+    {
+      "ru": "Пройди 15 волн и победи Морозного исполина.",
+      "en": "Survive 15 waves and beat the Frost Giant."
+    },
+    {
+      "ru": "Отнеси подарок под ёлку",
+      "en": "Return the present to the tree"
+    },
+    {
+      "ru": "Подбери подарок",
+      "en": "Pick up a present"
+    },
+    {
+      "ru": "Защити первый костёр",
+      "en": "Guard the first fire"
+    },
+    {
+      "ru": "Защити второй костёр",
+      "en": "Guard the second fire"
+    },
+    {
+      "ru": "Разбей ледяные кристаллы",
+      "en": "Shatter the ice crystals"
+    },
+    {
+      "ru": "Уничтожь всех врагов",
+      "en": "Clear the wave"
+    },
+    {
+      "ru": "Морозный исполин · уклоняйся от шипов",
+      "en": "Frost Giant · dodge the spikes"
+    },
+    {
+      "ru": "Морозный исполин · призыв снеговиков",
+      "en": "Frost Giant · snowmen incoming"
+    },
+    {
+      "ru": "Морозный исполин · метель",
+      "en": "Frost Giant · blizzard"
+    },
+    {
+      "ru": "+{0} снежинок",
+      "en": "+{0} snowflakes"
+    },
+    {
+      "ru": "Открыт облик «Полярная звезда»",
+      "en": "North Star outfit unlocked"
+    },
+    {
+      "ru": "За каждую первую победу — игрушка. Собери четыре и получи облик.",
+      "en": "Earn an ornament for each first win. Collect four for an outfit."
+    },
+    {
+      "ru": "Взято",
+      "en": "Claimed"
+    },
+    {
+      "ru": "Новый подарок в 00:00 UTC. Если пропустишь день, награда сохранится.",
+      "en": "New gift at 00:00 UTC. Missing a day won't reset your progress."
+    },
+    {
+      "ru": "Забрать снежинки",
+      "en": "Claim snowflakes"
+    },
+    {
+      "ru": "Все подарки получены",
+      "en": "All gifts claimed"
+    },
+    {
+      "ru": "Приходи завтра",
+      "en": "Come back tomorrow"
+    },
+    {
+      "ru": "Морозные стрелы",
+      "en": "Frost arrows"
+    },
+    {
+      "ru": "Рождество",
+      "en": "Christmas"
+    },
+    {
+      "ru": "Гирлянда",
+      "en": "Fairy lights"
+    },
+    {
+      "ru": "Полярная звезда",
+      "en": "North Star"
+    },
+    {
+      "ru": "Замедляют обычных врагов на 2 секунды.",
+      "en": "Slow regular enemies for 2 seconds."
+    },
+    {
+      "ru": "Красный колпак для солдата.",
+      "en": "A red hat for the soldier."
+    },
+    {
+      "ru": "Огоньки на ёлке в лагере.",
+      "en": "Lights for your camp tree."
+    },
+    {
+      "ru": "Походная форма",
+      "en": "Field uniform"
+    },
+    {
+      "ru": "Доступен в зимней лавке",
+      "en": "Available in the winter shop"
+    },
+    {
+      "ru": "Собери четыре игрушки",
+      "en": "Collect four ornaments"
+    },
+    {
+      "ru": "Куплено",
+      "en": "Owned"
+    },
+    {
+      "ru": "Надето",
+      "en": "Equipped"
+    },
+    {
+      "ru": "Надеть",
+      "en": "Equip"
+    },
+    {
+      "ru": "Медаль «Новый год 2027»",
+      "en": "New Year 2027 medal"
+    },
+    {
+      "ru": "Победи исполина и получи медаль «Новый год 2027».",
+      "en": "Defeat the Frost Giant to earn the New Year 2027 medal."
+    },
+    {
+      "ru": "Первый снег",
+      "en": "First snow"
+    },
+    {
+      "ru": "Собрать 20 снежинок",
+      "en": "Collect 20 snowflakes"
+    },
+    {
+      "ru": "Сугроб",
+      "en": "Snowdrift"
+    },
+    {
+      "ru": "Собрать 100 снежинок",
+      "en": "Collect 100 snowflakes"
+    },
+    {
+      "ru": "Под ёлкой",
+      "en": "Under the tree"
+    },
+    {
+      "ru": "Открыть праздничный сундук на арене",
+      "en": "Open a holiday chest in the arena"
+    },
+    {
+      "ru": "Зимний дозор",
+      "en": "Winter watch"
+    },
+    {
+      "ru": "Открыть 5 праздничных сундуков",
+      "en": "Open 5 holiday chests"
+    },
+    {
+      "ru": "Первая игрушка",
+      "en": "First ornament"
+    },
+    {
+      "ru": "Украсить ёлку первой игрушкой",
+      "en": "Hang the first ornament on your tree"
+    },
+    {
+      "ru": "Ёлочка, гори!",
+      "en": "Light the tree!"
+    },
+    {
+      "ru": "Собрать все 4 украшения",
+      "en": "Collect all 4 ornaments"
+    },
+    {
+      "ru": "Ледокол",
+      "en": "Icebreaker"
+    },
+    {
+      "ru": "Победить Морозного исполина",
+      "en": "Defeat the Frost Giant"
+    },
+    {
+      "ru": "Иней",
+      "en": "Hoarfrost"
+    },
+    {
+      "ru": "Открыть морозные стрелы",
+      "en": "Unlock frost arrows"
+    },
+    {
+      "ru": "Зимняя форма",
+      "en": "Winter uniform"
+    },
+    {
+      "ru": "Купить облик «Рождество»",
+      "en": "Buy the Christmas outfit"
+    },
+    {
+      "ru": "Две недели зимы",
+      "en": "A fortnight of winter"
+    },
+    {
+      "ru": "Забрать все 14 подарков",
+      "en": "Claim all 14 gifts"
     }
   ]
 }

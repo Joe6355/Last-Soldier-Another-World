@@ -26,12 +26,16 @@ public class Portal : Sounds
     [SerializeField] private WaveSpawner originArena;
     [SerializeField] private Color labelColor = new Color32(255, 228, 153, 255);
     private TextMeshPro portalLabel;
-    private bool lastUnlocked;
+    private bool lastUnlocked, lastWinter;
+    private float nextSeasonCheck;
     public bool IsUnlocked => requiredMmr == 0 || (GameProgress.IsReady && WaveSpawner.CurrentMmr >= requiredMmr);
     private void Update()
     {
-        if (portalLabel == null || requiredMmr == 0 || lastUnlocked == IsUnlocked) return;
-        RefreshLabel();
+        if (portalLabel == null) return;
+        if (requiredMmr != 0 && lastUnlocked != IsUnlocked) RefreshLabel();
+        if (Time.unscaledTime < nextSeasonCheck) return;
+        nextSeasonCheck = Time.unscaledTime + .5f;
+        if (lastWinter != WinterFestival.Winter) RefreshLabel();
     }
     private void RefreshLabel()
     {
@@ -39,7 +43,10 @@ public class Portal : Sounds
         if (portalLabel == null) return;
         portalLabel.text = GameLocalization.Text(destinationLabel)
             + (lastUnlocked ? "" : "\n" + GameLocalization.Text("Требуется {0} MMR").Replace("{0}", requiredMmr.ToString("N0")));
-        portalLabel.color = lastUnlocked ? labelColor : new Color32(220, 135, 135, 255);
+        lastWinter = WinterFestival.Winter;
+        portalLabel.color = lastWinter && (originArena == null || !originArena.IsCrimson)
+            ? lastUnlocked ? new Color32(23, 55, 67, 255) : new Color32(122, 42, 48, 255)
+            : lastUnlocked ? labelColor : new Color32(220, 135, 135, 255);
     }
     private void OnEnable() => GameLocalization.Changed += RefreshLabel;
     private void OnDisable() => GameLocalization.Changed -= RefreshLabel;

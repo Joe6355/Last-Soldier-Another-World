@@ -268,7 +268,12 @@ public sealed partial class RuStoreMenu : MonoBehaviour
         string currentMedal = GameLocalization.Text("Текущая медаль: " + Stats.MedalName(current));
         if (WaveSpawner.ClearedSorties >= (int)WaveSpawner.Sortie.Veteran)
             currentMedal += "\n" + GameLocalization.Text("Нашивка «Страж разлома»");
-        Text(Node(panel, "Current", .04f, .045f, .63f, .18f), "Text", currentMedal, 28);
+        if (WinterFestival.Medal)
+        {
+            WinterIcon(panel, "Medal", .045f, .03f, .13f, .19f);
+            currentMedal += "\n" + GameLocalization.Text("Новый год 2027");
+        }
+        Text(Node(panel, "Current", WinterFestival.Medal ? .14f : .04f, .045f, .63f, .18f), "Text", currentMedal, 28);
         Button(panel, "CloseMedals", "Закрыть", .67f, .04f, .96f, .18f, Close);
         GameLocalization.Register(panel.gameObject);
     }
@@ -281,7 +286,7 @@ public sealed partial class RuStoreMenu : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetNavigation() => sortiesOnArrival = weeklyOnArrival = false;
+    private static void ResetNavigation() => winterOnArrival = sortiesOnArrival = weeklyOnArrival = false;
 
     public static bool TakeSortiesRequest(out bool weekly)
     {
@@ -511,6 +516,7 @@ public sealed partial class RuStoreMenu : MonoBehaviour
             Font(mobileCard.Find("MobileControlsSettings"), 36);
         }
         AddWeeklyCard(profile.transform, () => RequestSorties(main, true));
+        AddWinterCard(profile.transform, main);
         RegisterWindows(menuViewport);
         GameLocalization.Register(menu);
         GameLocalization.Register(settings);
@@ -537,6 +543,10 @@ public sealed partial class RuStoreMenu : MonoBehaviour
         var replay = pauseViewport.Find("ReplayTutorial");
         if (replay != null) replay.gameObject.SetActive(false);
         AddWeeklyCard(pauseViewport.Find("ForestProfile"), OpenWeekly);
+        AddWinterCard(pauseViewport.Find("ForestProfile"), null);
+#if LAST_SOLDIER_RUSTORE_QA
+        Button(pauseViewport, "QaAdmin", "Админка", .06f, .013f, .272f, .104f, OpenQaAdmin);
+#endif
         RegisterWindows(pauseViewport);
     }
 
@@ -559,6 +569,7 @@ public sealed partial class RuStoreMenu : MonoBehaviour
     {
         var art = shade.GetComponent<Image>();
         art.sprite = source.sprite;
+        art.gameObject.AddComponent<WinterBackdrop>();
         art.color = new Color(.88f, .92f, .84f, .88f);
         art.raycastTarget = false;
         Place(shade, 0, 0, 1, 1);

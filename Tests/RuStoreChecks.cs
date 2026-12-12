@@ -47,8 +47,10 @@ public static class RuStoreChecks
     public static void RunHudProfile() => Run(true);
     public static void RunGameplayChecks() => Run(false, true);
     public static void RunSortieChecks() => Run(false, sorties: true);
-    private static void Run(bool hudProfile, bool gameplayOnly = false, bool sorties = false)
+    public static void RunWinterChecks() => Run(false, sorties: true, winter: true);
+    private static void Run(bool hudProfile, bool gameplayOnly = false, bool sorties = false, bool winter = false)
     {
+        SessionState.SetBool(Flag + ".winter", winter);
         SessionState.SetBool(Flag + ".hudProfile", hudProfile);
         SessionState.SetBool(Flag + ".gameplayOnly", gameplayOnly);
         SessionState.SetBool(Flag + ".sorties", sorties);
@@ -100,6 +102,7 @@ public static class RuStoreChecks
         if (!EditorApplication.isPlaying || !GameProgress.IsReady || Time.frameCount < frame) return;
         try
         {
+            if (phase >= 80) { CheckWinter(); return; }
             if (phase >= 20) { CheckSorties(); return; }
             switch (phase)
             {
@@ -123,7 +126,17 @@ public static class RuStoreChecks
                     if (SessionState.GetBool(Flag + ".hudProfile", false) || SessionState.GetBool(Flag + ".gameplayOnly", false)
                         || SessionState.GetBool(Flag + ".sorties", false))
                     {
-                        if (SessionState.GetBool(Flag + ".sorties", false)) Click("RuStoreBannerSafeContent", "GarrisonSorties");
+                        if (SessionState.GetBool(Flag + ".winter",false))
+                        {
+                            foreach(var k in new[]{"Tree","Skin","Snow","Items","Earned","LastDay","Visits","Chests"})
+                                RedefineYG.PlayerPrefs.DeleteKey("Winter2027."+k);
+                            RedefineYG.PlayerPrefs.SetInt("Winter2027.Weather",1);
+                            GameProgress.SetLocalNickname("Солдат");
+                            GameProgress.SaveNow();
+                            WinterShot("menu");
+                            Click("RuStoreBannerSafeContent","Winter2027");
+                        }
+                        else if (SessionState.GetBool(Flag + ".sorties", false)) Click("RuStoreBannerSafeContent", "GarrisonSorties");
                         else UnityEngine.Object.FindObjectOfType<MainMenuController>().Play();
                         phase = 11; break;
                     }
@@ -170,6 +183,7 @@ public static class RuStoreChecks
                     ui = UnityEngine.Object.FindObjectOfType<Ui>();
                     monetization = UnityEngine.Object.FindObjectOfType<GameMonetization>();
                     var gameplayControls = UnityEngine.Object.FindObjectOfType<MobileControls>();
+                    if (SessionState.GetBool(Flag + ".winter",false)) { phase=80; break; }
                     if (SessionState.GetBool(Flag + ".sorties", false))
                     {
                         Check(ui.IsMenuOpen && GameObject.Find("RuStoreDialog/Panel/Breach/Launch") != null,
@@ -440,6 +454,284 @@ public static class RuStoreChecks
             Check(readBackup.Invoke(null, new object[] { owner }) == null, "Backup migration still rejects invalid wallet data");
         }
         finally { UnityEngine.PlayerPrefs.DeleteKey(backupKey); }
+    }
+
+    static void WinterShot(string id)
+    {
+        const string folder = "Builds/RuStoreValidation/Winter";
+        Directory.CreateDirectory(folder);
+        foreach (var size in new[] {new Vector2Int(1920,1080),new Vector2Int(1024,768)})
+            LocalizationChecks.CaptureView(Path.GetFullPath(folder + "/" + id + "-" + size.x + ".png"),size.x,size.y,() =>
+            {
+                var dialog = GameObject.Find("RuStoreDialog");
+                if (dialog == null) return;
+                foreach (var text in dialog.GetComponentsInChildren<TMP_Text>())
+                    Check(!text.isTextOverflowing, id + " fits " + text.text);
+            });
+    }
+    static void CheckWinterCaps(WaveSpawner arena)
+    {
+        var root = new GameObject("WinterCostumeChecks");
+        var prefabs = Get<List<GameObject>>(arena, "enemyPrefabs");
+        var cam = Camera.main;
+        var center = cam.transform.position;
+        center.z = player.transform.position.z;
+        int count = 0;
+        for (int i = 0; i < prefabs.Count; i++)
+        {
+            var prefab = prefabs[i];
+            var source = prefab.GetComponent<SpriteRenderer>();
+            var sample = new GameObject(prefab.name, typeof(SpriteRenderer));
+            sample.transform.SetParent(root.transform, false);
+            sample.transform.position = center + new Vector3((i - 4) * 2.4f, 3f);
+            var sr = sample.GetComponent<SpriteRenderer>();
+            sr.sprite = source.sprite;
+            sr.sortingOrder = 20;
+            sr.sortingLayerID = player.GetComponent<SpriteRenderer>().sortingLayerID;
+            sample.transform.localScale = Vector3.one * (1.45f / sr.sprite.bounds.size.y);
+            WinterCap.Dress(sample);
+            bool eligible = prefab.name == "SlimeTrue" || prefab.name == "SlimeMini" || prefab.name == "SceletSheld"
+                || prefab.name == "HolySlime" || prefab.name == "HolyOrc";
+            var cap = sample.GetComponent<WinterCap>();
+            Check((cap != null) == eligible, "Cap eligibility " + sample.name);
+            if (!eligible) continue;
+            var hat = sample.transform.Find("Cap").GetComponent<SpriteRenderer>();
+            var animator = prefab.GetComponent<Animator>();
+            foreach (var clip in animator.runtimeAnimatorController.animationClips.Distinct())
+            {
+                foreach (var binding in AnimationUtility.GetObjectReferenceCurveBindings(clip).Where(b => b.propertyName == "m_Sprite"))
+                foreach (var key in AnimationUtility.GetObjectReferenceCurve(clip, binding))
+                {
+                    sr.sprite = key.value as Sprite;
+                    if (sr.sprite == null || sr.sprite.name.Contains("Defeat")) continue;
+                    sr.flipX = false; Call(cap, "LateUpdate");
+                    float x = hat.transform.localPosition.x;
+                    Check(hat.enabled && hat.transform.localPosition.y > 0 && (!sample.name.Contains("Sheld") || x < 0),
+                        "Cap on head " + sr.sprite.name + " " + sr.sprite.rect + " " + hat.transform.localPosition);
+                    sr.flipX = true; Call(cap, "LateUpdate");
+                    Check(hat.flipX && Mathf.Approximately(x, -hat.transform.localPosition.x), "Cap mirrored " + sr.sprite.name);
+                    count++;
+                }
+            }
+            sr.sprite = source.sprite;
+            sr.flipX = false; Call(cap, "LateUpdate");
+        }
+        Check(count >= 30, "Checked animated cap frames " + count);
+        WinterShot("qa-heads");
+        UnityEngine.Object.Destroy(root);
+    }
+
+    static void CheckWinter()
+    {
+        var arena = WaveSpawner.FindArena(false);
+        var targets = Get<List<Transform>>(arena, "sortieTargets");
+        void Focus(string name, Vector3 position)
+        {
+            var camera = Camera.main;
+            Vector3 old = camera.transform.position;
+            position.z = old.z;
+            camera.transform.position = position;
+            Call(arena, "LateUpdate");
+            WinterShot(name);
+            camera.transform.position = old;
+        }
+        void LaunchJob(WaveSpawner.Sortie type)
+        {
+            player.TeleportPlayerHome();
+            Check(arena.LaunchSortie(type, player), "Launch " + type);
+            Set(player, "invulnerableUntil", Time.time + 300f);
+        }
+        void Move(Transform target)
+        {
+            player.transform.position = target.position;
+            player.GetComponent<Rigidbody2D>().position = target.position;
+            Physics2D.SyncTransforms();
+        }
+        switch (phase)
+        {
+            case 80:
+                Check(Stats.Achievements.Count == 66, "56 old and 10 new achievements");
+                Check(Resources.Load<AudioClip>("WinterBells") != null && Resources.Load<Shader>("WinterGround") != null, "Winter media");
+                Check(GameObject.Find("RuStoreDialog/Panel/LaunchGifts") != null,"Winter hub opens from title");
+                WinterShot("jobs");
+                Click("RuStoreDialog","SnowCalendar"); WinterShot("calendar");
+                Click("RuStoreDialog","DailyGift");
+                Check(WinterFestival.Balance == 10 && !WinterFestival.Claim(), "No double daily");
+                for (int i=1;i<14;i++)
+                {
+                    RedefineYG.PlayerPrefs.SetInt("Winter2027.LastDay",WinterFestival.Today-1);
+                    Check(WinterFestival.Claim(),"Claim day "+(i+1));
+                }
+                Check(WinterFestival.Visits==14 && !WinterFestival.Claim(),"Calendar capped");
+                Click("RuStoreDialog","SnowShop"); WinterShot("shop");
+                foreach (WinterFestival.Item item in Enum.GetValues(typeof(WinterFestival.Item)))
+                    Check(WinterFestival.Buy(item) && !WinterFestival.Buy(item),"Single purchase "+item);
+                WinterFestival.Wear(1);
+                Click("RuStoreDialog","SnowMissions");
+                Click("RuStoreDialog","LaunchGifts");
+                Check(WaveSpawner.CurrentSortie==WaveSpawner.Sortie.Gifts, "Launch through actual button");
+                Next(); break;
+            case 81:
+                Check(targets.Count==3,"3 presents");
+                player.transform.position = targets[0].position + new Vector3(-2,-2,0);
+                Focus("presents", targets[0].position + new Vector3(-1,-1,0));
+                foreach(var t in targets)
+                {
+                    Move(t); Call(arena,"UpdateSortie");
+                    Move(Get<Transform>(arena,"sortiePost")); Call(arena,"UpdateSortie");
+                }
+                Check(arena.IsArenaCleared && WinterFestival.Toys==1,"Gifts clear");
+                LaunchJob(WaveSpawner.Sortie.Embers); Next();break;
+            case 82:
+                player.transform.position = targets[0].position + new Vector3(-1,-1,0);
+                Focus("embers", targets[0].position);
+                foreach(var fire in targets)
+                {
+                    Move(fire); Set(arena,"signalTime",15f); Call(arena,"UpdateSortie");
+                }
+                Check(arena.IsArenaCleared && WinterFestival.Toys==2,"Both fires clear");
+                LaunchJob(WaveSpawner.Sortie.Ice);Next();break;
+            case 83:
+                Check(targets.Count==4,"Four ice crystals");
+                player.transform.position = targets[0].position + new Vector3(3,-1,0);
+                Focus("ice", targets[0].position + new Vector3(1,-1,0));
+                foreach(var t in targets)t.GetComponent<ArenaFeature>().TakeEnvironmentDamage(100);
+                Next(); break;
+            case 84:
+                Check(arena.IsArenaCleared && WinterFestival.Toys==3,"Ice clear");
+                LaunchJob(WaveSpawner.Sortie.Siege); Next();break;
+            case 85:
+                var active = Get<List<GameObject>>(arena,"activeEnemies");
+                if (Get<FrostGiant>(arena,"siegeBoss")==null)
+                {
+                    foreach(var enemy in active.ToArray()) if(enemy!=null) UnityEngine.Object.Destroy(enemy);
+                    Set(arena,"nextReinforcement",0f);
+                    frame=Time.frameCount+1;
+                    return;
+                }
+                var giant = Get<FrostGiant>(arena,"siegeBoss");
+                Check(Get<int>(arena,"siegeWave")==15 && ArrowDef.FindEnemy(giant)==giant,"Wave 15 target");
+                player.transform.position = giant.transform.position + Vector3.left * 4f;
+                player.GetComponent<Rigidbody2D>().position = player.transform.position;
+                ArrowDef.DamageEnemy(giant,70);
+                Check(giant.Health==110,"Phase 2");
+                Next();break;
+            case 86:
+                var boss = Get<FrostGiant>(arena,"siegeBoss");
+                Check(arena.ActiveEnemyCount>1,"Summoned guards");
+                ArrowDef.DamageEnemy(boss,65);
+                Check(arena.Blizzard,"Phase 3");Next();frame += 40;break;
+            case 87:
+                Focus("giant", (player.transform.position + Get<FrostGiant>(arena,"siegeBoss").transform.position) / 2);
+                ArrowDef.DamageEnemy(Get<FrostGiant>(arena,"siegeBoss"),100);
+                Next();break;
+            case 88:
+                Check(arena.IsArenaCleared && WinterFestival.Medal && WinterFestival.Toys==4,"All toys and medal");
+                Check(WaveSpawner.ClearedSorties==0,"Campaign not overwritten");
+                WinterFestival.Wear(2);player.TeleportPlayerHome();Next();frame += 40;break;
+            case 89:
+                WinterShot("camp");
+                RuStoreMenu.OpenWinter();Click("RuStoreDialog","SnowSkins");WinterShot("skins");
+                Check(WinterFestival.Skin==2 && GameProgress.IsValid(YG2.saves,"guest"),"Valid winter save");
+                GameLocalization.SetSelection("en");
+                RuStoreMenu.OpenWinter();
+                WinterShot("jobs-en");
+                RuStoreMenu.Close();
+                GameLocalization.SetSelection("ru");
+                Check(WinterFestival.Balance == 185, "Correct net snowflakes after calendar, shop and first wins");
+                Check(WinterFestival.Toys == 4 && WinterFestival.CanWear(2), "All decorations unlock the permanent skin");
+                Set(arena, "currentWaveIndex", 2);
+                RedefineYG.PlayerPrefs.DeleteKey("ArenaWinterChest");
+                typeof(WaveSpawner).GetMethod("SpawnWinterChest",Fields).Invoke(arena,new object[]{2});
+                Move(Get<Transform>(arena,"snowChest"));
+                Call(arena,"UpdateWinterChest"); Call(arena,"UpdateWinterChest");
+                Check(WinterFestival.Balance == 190 && WinterFestival.Chests == 1, "Chest granted once");
+                player.TeleportPlayerHome();
+                Call(arena,"RemoveWinterChest");
+                Set(arena, "currentWaveIndex", 0);
+                LaunchJob(WaveSpawner.Sortie.Ice);Next();break;
+            case 90:
+                var testEnemy = Get<List<GameObject>>(arena,"activeEnemies").FirstOrDefault();
+                if (testEnemy==null) return;
+                var component=ArrowDef.FindEnemy(testEnemy.transform);
+                WinterFrost.Apply(component);
+                Check(WinterFrost.Speed(component)==.6f,"Frost applied");
+                Set(testEnemy.GetComponent<WinterFrost>(),"remaining",0f);
+                Call(testEnemy.GetComponent<WinterFrost>(),"Update");
+                Check(WinterFrost.Speed(component)==1f,"Frost leaves no permanent slowdown");
+                player.TeleportPlayerHome();
+                GameProgress.SaveNow();
+                Check(GameProgress.IsValid(YG2.saves,"guest"),"Wallet and skin remain valid");
+#if LAST_SOLDIER_RUSTORE_QA
+                CheckWinterCaps(arena);
+                ui.ToggleMenu();
+                WinterShot("qa-pause");
+                Click("RuStorePauseSafeContent", "QaAdmin");
+                int coins = player.totalCoins;
+                foreach (int amount in new[] { 1000, 10000, 100000 })
+                {
+                    Click("RuStoreDialog", "QaCoins" + amount);
+                    coins += amount;
+                    Check(player.totalCoins == coins && RedefineYG.PlayerPrefs.GetInt("Coins") == coins, "QA coins " + amount);
+                }
+                Check(GameProgress.IsValid(YG2.saves,"guest"), "QA wallet valid");
+                foreach (int wave in Enumerable.Range(1, WaveSpawner.NormalWaveLimit))
+                {
+                    Click("RuStoreDialog", "QaWave" + wave);
+                    Check(!string.IsNullOrEmpty(arena.QaLineup(wave, false)), "Arena list " + wave);
+                }
+                Click("RuStoreDialog", "QaWave8");
+                WinterShot("qa-arena");
+                Click("RuStoreDialog", "QaStart");
+                Check(!ui.IsMenuOpen && arena.CurrentWaveNumber == 8 && WaveSpawner.ActiveArena == arena, "QA wave from camp");
+                Next(); break;
+            case 91:
+                Check(arena.ActiveEnemyCount > 0 && RedefineYG.PlayerPrefs.GetInt("ArenaWaveIndex") == 7, "Wave 8 spawns and saves");
+                Check(!arena.QaLaunch(0, false, player) && !arena.QaLaunch(16, true, player) && arena.CurrentWaveNumber == 8, "Reject invalid jump");
+                ui.ToggleMenu();
+                Click("RuStorePauseSafeContent", "QaAdmin");
+                Click("RuStoreDialog", "QaSiege");
+                Click("RuStoreDialog", "QaWave15");
+                WinterShot("qa-siege");
+                var waveButtons = GameObject.Find("RuStoreDialog").GetComponentsInChildren<Button>()
+                    .Where(b => b.name.StartsWith("QaWave")).Select(b => b.name).ToArray();
+                Check(waveButtons.SequenceEqual(Enumerable.Range(1,15).Select(n => "QaWave" + n)),
+                    "Siege buttons " + string.Join(", ", waveButtons));
+                Click("RuStoreDialog", "QaStart");
+                Next(); break;
+            case 92:
+                Check(WaveSpawner.CurrentSortie == WaveSpawner.Sortie.Siege && Get<int>(arena,"siegeWave") == 15
+                    && Get<FrostGiant>(arena,"siegeBoss") != null && RedefineYG.PlayerPrefs.GetInt("ArenaWinterWave") == 15, "Jump to giant");
+                ui.ToggleMenu();
+                Click("RuStorePauseSafeContent", "QaAdmin");
+                Click("RuStoreDialog", "QaArena");
+                Click("RuStoreDialog", "QaWave10");
+                Click("RuStoreDialog", "QaStart");
+                Next(); break;
+            case 93:
+                if (!Get<bool>(arena, "bossActivated")) return;
+                Check(WaveSpawner.CurrentSortie == WaveSpawner.Sortie.None && arena.CurrentWaveNumber == 10 &&
+                    Get<GameObject>(arena,"bossWave10").activeInHierarchy && UnityEngine.Object.FindObjectOfType<FrostGiant>() == null, "Replace siege with boss wave 10");
+                Check(!RedefineYG.PlayerPrefs.HasKey("ArenaWinterWave"), "No stale siege checkpoint");
+                ui.ToggleMenu();
+                Click("RuStorePauseSafeContent", "QaAdmin");
+                Click("RuStoreDialog", "QaWave25");
+                Click("RuStoreDialog", "QaStart");
+                Next(); break;
+            case 94:
+                if (!Get<bool>(arena, "bossActivated")) return;
+                Check(arena.IsFinalBossWave && arena.ActiveEnemyCount >= 2, "Jump to wave 25");
+                ui.ToggleMenu();
+                Click("RuStorePauseSafeContent", "QaAdmin");
+                Click("RuStoreDialog", "QaClose");
+                Check(ui.IsMenuOpen && Time.timeScale == 0 && !RuStoreMenu.IsOverlayOpen, "Admin back stays paused");
+                ui.StartGame();
+                player.TeleportPlayerHome();
+#else
+                Check(!ui.GetComponentsInChildren<Button>(true).Any(b => b.name == "QaAdmin"), "Release has no QA menu");
+#endif
+                Finish(true,"Winter 2027 complete");break;
+        }
     }
 
     static void CheckSorties()

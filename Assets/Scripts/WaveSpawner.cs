@@ -200,6 +200,7 @@ public partial class WaveSpawner : MonoBehaviour
         if (!playerInsideZone || Time.timeScale == 0f || YG.YG2.isPauseGame) return;  // Игрок ещё не в зоне — ничего не делаем
         if (tutorialWave) { UpdateTutorialUI(); return; }
         if (IsArenaCleared) { UpdateClearedArenaUI(); return; }
+        UpdateWinterChest();
         hintTime = Mathf.Max(0, hintTime - Time.deltaTime);
         if (arenaHint != null) arenaHint.gameObject.SetActive(overtime && hintTime > 0 && isWaveActive);
 
@@ -322,6 +323,7 @@ public partial class WaveSpawner : MonoBehaviour
 
         WaveConfig wave = waves[waveIndex];
         waveTimeLeft = EffectiveWaveDuration;
+        SpawnWinterChest(waveIndex);
         enemiesSpawnedInWave = 0;
         spawnBag.Clear();
 
@@ -435,6 +437,7 @@ public partial class WaveSpawner : MonoBehaviour
 
         GameObject enemy = Instantiate(enemyPrefabs[enemyLevel], spawnPos, Quaternion.identity);
         ApplyEnemyReinforcement(enemy);
+        if (WinterFestival.Winter) WinterCap.Dress(enemy);
         activeEnemies.Add(enemy);
         return true;
     }
@@ -647,6 +650,7 @@ public partial class WaveSpawner : MonoBehaviour
 
     private void ResetSpawnerCompletely()
     {
+        RemoveWinterChest();
         ClearSortie();
         if (ActiveArena == this) ActiveArena = null;
         PlayerPrefs.SetInt("ArenaRunActive", 0);

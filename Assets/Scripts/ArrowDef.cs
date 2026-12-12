@@ -92,6 +92,7 @@ public class ArrowDef : MonoBehaviour
         if (target == null) target = source.GetComponentInParent<Slime>();
         if (target == null) target = source.GetComponentInParent<HealerEnemy>();
         if (target == null) target = source.GetComponentInParent<SlimeBoss>();
+        if (target == null) target = source.GetComponentInParent<FrostGiant>();
         return target;
     }
 
@@ -111,13 +112,16 @@ public class ArrowDef : MonoBehaviour
             DamageNumbers.ShowImmune(target.transform);
             return;
         }
+        if (!IsHoly && WinterFestival.Ready && WinterFestival.Own(WinterFestival.Item.Frost))
+            WinterFrost.Apply(target);
         DamageEnemy(target, damage, IsHoly);
     }
 
     public static void DamageEnemy(MonoBehaviour target, int amount, bool holy = false)
     {
         if (target == null || !target.gameObject.activeInHierarchy || amount <= 0) return;
-        if (target is ShaulaHitZone zone) zone.TakeDamage(amount, holy);
+        if (target is FrostGiant giant) giant.Hit(amount, holy);
+        else if (target is ShaulaHitZone zone) zone.TakeDamage(amount, holy);
         else if (target is ShaulaBoss shaula) shaula.TakeDamage(amount, holy);
         else if (target is Roberto assassin)
         {

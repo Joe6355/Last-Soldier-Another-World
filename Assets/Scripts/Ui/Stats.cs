@@ -54,7 +54,8 @@ public class Stats : MonoBehaviour
     public enum AchievementMetric
     {
         Kills, Slimes, Skeletons, Elite, Bosses, SlimeBosses, Assassins, Waves,
-        ShopPacks, Upgrades, Shotgun, Automatic, Potions, Outposts, Altar, Barrels, RiftCrystals, GarrisonMissions, WeeklyWins
+        ShopPacks, Upgrades, Shotgun, Automatic, Potions, Outposts, Altar, Barrels, RiftCrystals, GarrisonMissions, WeeklyWins,
+        Snow, WinterChests, Tree, Calendar, Giant, Frost, WinterScout
     }
 
     public sealed class Achievement
@@ -127,7 +128,17 @@ public class Stats : MonoBehaviour
         new Achievement("По следам обоза", "Завершить вылазку «Пропавший обоз»", AchievementMetric.GarrisonMissions, 2, 200),
         new Achievement("Хранитель огня", "Завершить вылазку «Последний огонь»", AchievementMetric.GarrisonMissions, 3, 300),
         new Achievement("Вызов принят", "Победить босса недели", AchievementMetric.WeeklyWins, 1, 400),
-        new Achievement("Три поединка", "Трижды победить босса недели", AchievementMetric.WeeklyWins, 3, 750)
+        new Achievement("Три поединка", "Трижды победить босса недели", AchievementMetric.WeeklyWins, 3, 750),
+        new Achievement("Первый снег", "Собрать 20 снежинок", AchievementMetric.Snow, 20, 100),
+        new Achievement("Сугроб", "Собрать 100 снежинок", AchievementMetric.Snow, 100, 250),
+        new Achievement("Под ёлкой", "Открыть праздничный сундук на арене", AchievementMetric.WinterChests, 1, 100),
+        new Achievement("Зимний дозор", "Открыть 5 праздничных сундуков", AchievementMetric.WinterChests, 5, 400),
+        new Achievement("Первая игрушка", "Украсить ёлку первой игрушкой", AchievementMetric.Tree, 1, 100),
+        new Achievement("Ёлочка, гори!", "Собрать все 4 украшения", AchievementMetric.Tree, 4, 750),
+        new Achievement("Ледокол", "Победить Морозного исполина", AchievementMetric.Giant, 1, 500),
+        new Achievement("Иней", "Открыть морозные стрелы", AchievementMetric.Frost, 1, 200),
+        new Achievement("Зимняя форма", "Купить облик «Рождество»", AchievementMetric.WinterScout, 1, 250),
+        new Achievement("Две недели зимы", "Забрать все 14 подарков", AchievementMetric.Calendar, 14, 1000)
 #endif
     });
 
@@ -137,6 +148,13 @@ public class Stats : MonoBehaviour
     {
         switch (metric)
         {
+            case AchievementMetric.Snow: return WinterFestival.Earned;
+            case AchievementMetric.WinterChests: return WinterFestival.Chests;
+            case AchievementMetric.Tree: return WinterFestival.Toys;
+            case AchievementMetric.Calendar: return WinterFestival.Visits;
+            case AchievementMetric.Giant: return WinterFestival.Medal ? 1 : 0;
+            case AchievementMetric.Frost: return WinterFestival.Own(WinterFestival.Item.Frost) ? 1 : 0;
+            case AchievementMetric.WinterScout: return WinterFestival.Own(WinterFestival.Item.Scout) ? 1 : 0;
             case AchievementMetric.Kills: return TotalKills;
             case AchievementMetric.Elite: return countElitEnemyDead;
             case AchievementMetric.Bosses: return countBossDead;

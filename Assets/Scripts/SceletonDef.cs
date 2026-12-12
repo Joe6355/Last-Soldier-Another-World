@@ -133,7 +133,7 @@ public class SceletonDef : Sounds
             Vector2 newPos2D = Vector2.MoveTowards(
                 new Vector2(currentPos.x, currentPos.y),
                 new Vector2(player.position.x, player.position.y),
-                speed * Time.fixedDeltaTime
+                speed * WinterFrost.Speed(this) * Time.fixedDeltaTime
             );
             transform.position = new Vector3(newPos2D.x, newPos2D.y, currentPos.z);
 
@@ -155,7 +155,7 @@ public class SceletonDef : Sounds
             Vector2 newPos2D = Vector2.MoveTowards(
                 new Vector2(currentPos.x, currentPos.y),
                 new Vector2(currentPos.x + directionAway.x, currentPos.y + directionAway.y),
-                speed * Time.fixedDeltaTime
+                speed * WinterFrost.Speed(this) * Time.fixedDeltaTime
             );
 
             // Возвращаем z

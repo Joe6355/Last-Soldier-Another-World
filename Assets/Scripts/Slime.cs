@@ -105,7 +105,7 @@ public class Slime : Sounds
             bool canMove = movingTrainingTarget && player != null && TipsManager.Allows(TipsManager.GuideAction.Fire);
             if (canMove && Vector2.Distance(transform.position, player.position) > 1.1f)
             {
-                rb.velocity = ((Vector2)player.position - rb.position).normalized * Mathf.Min(defSpeed, .7f);
+                rb.velocity = ((Vector2)player.position - rb.position).normalized * Mathf.Min(defSpeed, .7f) * WinterFrost.Speed(this);
                 if (walkTrigger != 0) anim.SetTrigger(walkTrigger);
                 FacePlayer();
             }
@@ -153,7 +153,7 @@ public class Slime : Sounds
     private void MoveTowardsPlayer()
     {
         Vector2 direction = (player.position - transform.position).normalized;
-        rb.velocity = direction * currentSpeed;
+        rb.velocity = direction * currentSpeed * WinterFrost.Speed(this);
     }
 
     private IEnumerator Attack()

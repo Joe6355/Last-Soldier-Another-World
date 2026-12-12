@@ -106,7 +106,7 @@ public class Enemy : Sounds
         if (distance > agrDistantion) { anim.SetTrigger("NoRun"); return; }
         if (distance > attackRange)
         {
-            Vector2 next = Vector2.MoveTowards(transform.position, player.position, defSpeed * Time.fixedDeltaTime);
+            Vector2 next = Vector2.MoveTowards(transform.position, player.position, defSpeed * WinterFrost.Speed(this) * Time.fixedDeltaTime);
             transform.position = new Vector3(next.x, next.y, transform.position.z);
             anim.SetTrigger("GoRun");
         }
@@ -170,7 +170,7 @@ public class Enemy : Sounds
             Vector2 newPos2D = Vector2.MoveTowards(
                 new Vector2(currentPos.x, currentPos.y),
                 new Vector2(player.position.x, player.position.y),
-                speed * Time.deltaTime
+                speed * WinterFrost.Speed(this) * Time.deltaTime
             );
             // ѕрисваиваем, оставл€€ z-координату без изменений
             transform.position = new Vector3(newPos2D.x, newPos2D.y, currentPos.z);

@@ -142,7 +142,7 @@ public class SceletMag : Sounds
         Vector2 newPos2D = Vector2.MoveTowards(
             new Vector2(currentPos.x, currentPos.y),
             new Vector2(player.position.x, player.position.y),
-            speed * Time.deltaTime
+            speed * WinterFrost.Speed(this) * Time.deltaTime
         );
         transform.position = new Vector3(newPos2D.x, newPos2D.y, currentPos.z);
     }
@@ -163,7 +163,7 @@ public class SceletMag : Sounds
         Vector2 newPos2D = Vector2.MoveTowards(
             new Vector2(currentPos.x, currentPos.y),
             new Vector2(targetPos.x, targetPos.y),
-            speed * Time.deltaTime
+            speed * WinterFrost.Speed(this) * Time.deltaTime
         );
         transform.position = new Vector3(newPos2D.x, newPos2D.y, currentPos.z);
     }

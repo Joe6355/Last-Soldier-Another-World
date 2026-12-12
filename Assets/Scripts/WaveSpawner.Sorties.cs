@@ -7,7 +7,7 @@ using Prefs = RedefineYG.PlayerPrefs;
 public partial class WaveSpawner
 {
     // The order also identifies the last unlocked mission in existing saves.
-    public enum Sortie { None, Breach, Convoy, Beacon, Veteran, Weekly }
+    public enum Sortie { None, Breach, Convoy, Beacon, Veteran, Weekly, Gifts, Embers, Ice, Siege }
     private static readonly int FirstContractWeek = WeekAt(new System.DateTime(2026, 12, 7));
     private const string WeeklyRunKey = "ArenaWeeklyContract", WeeklyTimeKey = "ArenaWeeklyTimeMs";
     private const string BestWeekKey = "GarrisonWeekly.BestWeek", BestTimeKey = "GarrisonWeekly.BestMs";
@@ -52,7 +52,11 @@ public partial class WaveSpawner
     public bool IsVeteranSortie => sortie == Sortie.Veteran || sortie == Sortie.Weekly;
     public static Sortie CurrentSortie => ActiveArena != null ? ActiveArena.sortie : SavedSortie();
     public static int ClearedSorties => GameProgress.IsReady ? Mathf.Clamp(Prefs.GetInt(ClearedSortiesKey, 0), 0, (int)Sortie.Veteran) : 0;
-    public static bool SortieUnlocked(Sortie stage) => stage == Sortie.Weekly || stage >= Sortie.Breach && stage <= Sortie.Veteran && (int)stage <= ClearedSorties + 1;
+    public static bool IsWinter(Sortie stage) => stage >= Sortie.Gifts && stage <= Sortie.Siege;
+    private bool Delivery => sortie == Sortie.Convoy || sortie == Sortie.Gifts;
+    private bool Campfire => sortie == Sortie.Beacon || sortie == Sortie.Embers;
+    private bool Rift => sortie == Sortie.Breach || sortie == Sortie.Ice;
+    public static bool SortieUnlocked(Sortie stage) => IsWinter(stage) || stage == Sortie.Weekly || stage >= Sortie.Breach && stage <= Sortie.Veteran && (int)stage <= ClearedSorties + 1;
 
     public static string SortieTitle(Sortie stage) => stage switch
     {
@@ -61,11 +65,19 @@ public partial class WaveSpawner
         Sortie.Beacon => "Последний огонь",
         Sortie.Veteran => "Испытание Шаулы",
         Sortie.Weekly => "Босс недели",
+        Sortie.Gifts => "Спасти праздник",
+        Sortie.Embers => "Последнее тепло",
+        Sortie.Ice => "Ледяной разлом",
+        Sortie.Siege => "Снежная осада",
         _ => ""
     };
 
     public static string SortieBrief(Sortie stage) => stage switch
     {
+        Sortie.Gifts => "Верни три подарка под ёлку.",
+        Sortie.Embers => "Зажги два костра. Защищай каждый по 15 секунд.",
+        Sortie.Ice => "Разбей четыре ледяных кристалла в метели.",
+        Sortie.Siege => "Пройди 15 волн и победи Морозного исполина.",
         Sortie.Breach => "Разбей три кристалла, из которых выходят монстры.",
         Sortie.Convoy => "Найди два ящика и доставь их по одному к знамени аванпоста.",
         Sortie.Beacon => "Дай костру прогореть 25 секунд. Враги рядом гасят огонь.",
@@ -78,7 +90,13 @@ public partial class WaveSpawner
     private static Sortie SavedSortie()
     {
         int kind = Prefs.GetInt("ArenaRunKind", 0);
-        return Prefs.GetInt("ArenaRunActive", 0) == 1 && kind >= 2 && kind <= (int)Sortie.Weekly + 1 ? (Sortie)(kind - 1) : Sortie.None;
+        return Prefs.GetInt("ArenaRunActive", 0) == 1 && kind >= 2 && kind <= (int)Sortie.Siege + 1 ? (Sortie)(kind - 1) : Sortie.None;
+    }
+
+    private Portal ArenaEntrance()
+    {
+        var exit = breakIndicator != null ? breakIndicator.GetComponent<Portal>() : null;
+        return exit != null && exit.linkedPortal != null ? exit.linkedPortal.GetComponent<Portal>() : null;
     }
 
     public bool LaunchSortie(Sortie stage, PlayerController player)
@@ -86,8 +104,7 @@ public partial class WaveSpawner
         if (!GameProgress.IsReady || GameProgress.IsArenaDemo || YG.YG2.isPauseGame || YG.YG2.nowAdsShow
             || TipsManager.IsGuideActive || TipsManager.HasUnfinishedTraining || ActiveArena != null || crimsonArena || !SortieUnlocked(stage)
             || player == null || player.hp <= 0 || player.IsAwaitingRevive) return false;
-        var exit = breakIndicator != null ? breakIndicator.GetComponent<Portal>() : null;
-        var entrance = exit != null && exit.linkedPortal != null ? exit.linkedPortal.GetComponent<Portal>() : null;
+        var entrance = ArenaEntrance();
         if (entrance == null || entrance.linkedPortal == null) return false;
         entrance.MoveTraveller(player.transform);
         arenaPlayer = player;
@@ -96,6 +113,7 @@ public partial class WaveSpawner
             Prefs.SetInt(WeeklyRunKey, CurrentWeek);
             Prefs.DeleteKey(WeeklyTimeKey);
         }
+        if (stage == Sortie.Siege) Prefs.DeleteKey(SiegeCheckpoint);
         StartSortie(stage, false);
         GameProgress.SaveNow();
         return true;
@@ -138,6 +156,12 @@ public partial class WaveSpawner
         Vector2 center = GetComponent<Collider2D>().bounds.center;
         switch (stage)
         {
+            case Sortie.Gifts:
+            case Sortie.Embers:
+            case Sortie.Ice:
+            case Sortie.Siege:
+                BeginWinter(center);
+                break;
             case Sortie.Breach:
                 foreach (var offset in new[] { new Vector2(-9, -6), new Vector2(1, 12), new Vector2(13, -6) })
                 {
@@ -210,7 +234,7 @@ public partial class WaveSpawner
     private Transform SortieDestination()
     {
         if (arenaCleared) return breakIndicator.transform;
-        if (sortie == Sortie.Beacon || carrying) return sortiePost;
+        if (Campfire || carrying) return sortiePost;
         return NearestSortieTarget();
     }
 
@@ -221,12 +245,13 @@ public partial class WaveSpawner
     {
         if (!CanUpdateSortie) return;
         if (sortie == Sortie.Weekly && isWaveActive) weeklyElapsed += Time.deltaTime;
+        if (sortie == Sortie.Siege && isWaveActive) { UpdateSiege(); return; }
         Transform target = SortieDestination();
         if (isWaveActive && !IsVeteranSortie)
         {
             activeEnemies.RemoveAll(enemy => enemy == null);
-            if (sortie == Sortie.Breach && target == null) { FinishSortie(); return; }
-            if (sortie == Sortie.Convoy && target != null
+            if (Rift && target == null) { FinishSortie(); return; }
+            if (Delivery && target != null
                 && Vector2.Distance(arenaPlayer.transform.position, target.position) <= 1.3f)
             {
                 if (carrying) delivered++;
@@ -235,19 +260,28 @@ public partial class WaveSpawner
                 if (delivered == sortieTargets.Count) { FinishSortie(); return; }
                 target = SortieDestination();
             }
-            if (sortie == Sortie.Beacon)
+            if (Campfire)
             {
                 bool contested = false;
                 foreach (var enemy in activeEnemies)
                     if (enemy.activeInHierarchy && Vector2.Distance(enemy.transform.position, target.position) < 2.6f) { contested = true; break; }
                 if (contested) signalTime = Mathf.Max(0, signalTime - Time.deltaTime);
                 else if (Vector2.Distance(arenaPlayer.transform.position, target.position) < 4f) signalTime += Time.deltaTime;
-                if (signalTime >= SignalDuration) { FinishSortie(); return; }
+                if (signalTime >= FireDuration)
+                {
+                    if (sortie == Sortie.Embers && delivered == 0)
+                    {
+                        delivered++;
+                        signalTime = 0;
+                        sortiePost = sortieTargets[1];
+                    }
+                    else { FinishSortie(); return; }
+                }
             }
             if (Time.time >= nextReinforcement && activeEnemies.Count < 5)
             {
-                var wave = waves[Mathf.Min((int)sortie - 1, waves.Count - 1)];
-                if (sortie == Sortie.Breach) SpawnEnemyAt(wave, target.position + Vector3.up * 1.5f);
+                var wave = waves[Mathf.Min(IsWinter(sortie) ? 2 : (int)sortie - 1, waves.Count - 1)];
+                if (Rift) SpawnEnemyAt(wave, target.position + Vector3.up * 1.5f);
                 else SpawnEnemy(wave);
                 nextReinforcement = Time.time + 3.5f;
             }
@@ -301,6 +335,11 @@ public partial class WaveSpawner
             }
             FindObjectOfType<Stats>()?.RecordAchievementEvent(Stats.AchievementMetric.WeeklyWins);
         }
+        else if (IsWinter(sortie))
+        {
+            WinterFestival.Finish(sortie);
+            if (sortie == Sortie.Siege) FindObjectOfType<Stats>()?.AddBossDead();
+        }
         else if ((int)sortie == ClearedSorties + 1)
         {
             Prefs.SetInt(ClearedSortiesKey, (int)sortie);
@@ -327,6 +366,8 @@ public partial class WaveSpawner
             Prefs.DeleteKey(WeeklyRunKey);
             Prefs.DeleteKey(WeeklyTimeKey);
         }
+        if (sortie == Sortie.Siege) Prefs.DeleteKey(SiegeCheckpoint);
+        siegeBoss = null;
         sortie = Sortie.None;
         Prefs.DeleteKey(SortieClearCoinsKey);
         if (sortieWorld != null) { sortieWorld.gameObject.SetActive(false); Destroy(sortieWorld.gameObject); }
@@ -391,22 +432,30 @@ public partial class WaveSpawner
             }
             counter = GameLocalization.Text("В лагерь"); progress = 1;
         }
-        else if (sortie == Sortie.Breach)
+        else if (sortie == Sortie.Siege)
         {
-            objective = "Разбей кристаллы разлома";
+            objective = siegeBoss != null ? siegeBoss.Hint : "Уничтожь всех врагов";
+            counter = siegeBoss != null ? siegeBoss.Health + " HP" : siegeWave + "/15";
+            progress = siegeBoss != null ? siegeBoss.Fraction : siegeWave / 15f;
+        }
+        else if (Rift)
+        {
+            objective = sortie == Sortie.Ice ? "Разбей ледяные кристаллы" : "Разбей кристаллы разлома";
             int broken = 0;
             foreach (var crystal in sortieTargets) if (!crystal.gameObject.activeSelf) broken++;
-            counter = broken + "/3"; progress = broken / 3f;
+            counter = broken + "/" + sortieTargets.Count; progress = (float)broken / sortieTargets.Count;
         }
-        else if (sortie == Sortie.Convoy)
+        else if (Delivery)
         {
             objective = carrying ? "Отнеси ящик к знамени" : "Подбери ящик с припасами";
-            counter = delivered + "/2"; progress = delivered / 2f;
+            if (sortie == Sortie.Gifts) objective = carrying ? "Отнеси подарок под ёлку" : "Подбери подарок";
+            counter = delivered + "/" + sortieTargets.Count; progress = (float)delivered / sortieTargets.Count;
         }
-        else if (sortie == Sortie.Beacon)
+        else if (Campfire)
         {
             objective = "Держись у костра и отгоняй врагов";
-            counter = Mathf.FloorToInt(signalTime) + "/25"; progress = signalTime / SignalDuration;
+            if (sortie == Sortie.Embers) objective = delivered == 0 ? "Защити первый костёр" : "Защити второй костёр";
+            counter = Mathf.FloorToInt(signalTime) + "/" + FireDuration; progress = signalTime / FireDuration;
         }
         else
         {
@@ -430,6 +479,9 @@ public partial class WaveSpawner
             return time + "\n" + (best > 0 ? string.Format(GameLocalization.Text("Личный рекорд: {0}"), FormatRaceTime(best))
                 : GameLocalization.Text("Возвращайся в лагерь через портал"));
         }
+        if (IsWinter(sortie))
+            return string.Format(GameLocalization.Text("+{0} снежинок"), WinterFestival.Reward(sortie)) + "\n" +
+                GameLocalization.Text(WinterFestival.Toys == 4 ? "Открыт облик «Полярная звезда»" : "Возвращайся в лагерь через портал");
         string completed = GameLocalization.Text("Вылазка завершена");
         if (sortieClearCoins < 0 || IsVeteranSortie)
         {
@@ -449,7 +501,7 @@ public partial class WaveSpawner
             sortiePointer.enabled = false;
             return;
         }
-        bool crystal = sortie == Sortie.Breach && !arenaCleared;
+        bool crystal = (Rift || IsWinter(sortie) && sortie != Sortie.Siege) && !arenaCleared;
         Vector3 projected = sortieCamera.WorldToScreenPoint(target.position);
         Vector2 point = projected;
         Rect safe = Screen.safeArea;

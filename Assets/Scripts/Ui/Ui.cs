@@ -59,6 +59,9 @@ public partial class Ui : MonoBehaviour
         //crossbowController.SetShootingState(false);
         crossbowController  = FindObjectOfType<CrossbowController>();
         playerController = FindObjectOfType<PlayerController>();
+#if LAST_SOLDIER_RUSTORE
+        if (playerController != null) playerController.gameObject.AddComponent<WinterWorld>();
+#endif
         // Главное меню использует те же настройки звука без запуска игрового уровня.
         if (playerController == null)
         {
@@ -97,6 +100,7 @@ public partial class Ui : MonoBehaviour
 #if LAST_SOLDIER_RUSTORE
         if (RuStoreMenu.HandleBack()) return;
 #endif
+        UpdateWinterMusic();
         UpdateEncounterMusic();
         if (mobileOrientationPaused && playerController != null && GameProgress.IsReady && !YG.YG2.isPauseGame && Time.timeScale > 0f) PauseGame();
         if (orientationResumePending && playerController != null && GameProgress.IsReady && !YG.YG2.isPauseGame)
@@ -137,7 +141,8 @@ public partial class Ui : MonoBehaviour
         if (playerController.IsAwaitingRevive) yield break;
         if (!isMenuOpen) ToggleMenu();
         if (!isMenuOpen) yield break;
-        if (weekly) RuStoreMenu.OpenWeekly();
+        if (RuStoreMenu.TakeWinterRequest()) RuStoreMenu.OpenWinter();
+        else if (weekly) RuStoreMenu.OpenWeekly();
         else RuStoreMenu.OpenSorties();
     }
 #endif
