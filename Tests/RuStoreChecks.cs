@@ -23,7 +23,7 @@ public static class RuStoreChecks
     const string Flag = "LastSoldier.RuStoreChecks";
     const BindingFlags Fields = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
     static readonly List<string> checks = new List<string>();
-    static int phase, frame, coins;
+    static int phase, frame, coins, merchantReward;
     static double deadline;
     static PlayerController player;
     static Ui ui;
@@ -232,10 +232,15 @@ public static class RuStoreChecks
                     CheckGameplayChanges(gameplayControls);
                     Check(UnityEngine.Object.FindObjectOfType<MobileControls>().UseTouch, "Native mobile control layout remains available");
                     Capture("camp-mobile.png");
+                    var merchant = UnityEngine.Object.FindObjectOfType<Shop>();
+                    merchantReward = Get<int>(merchant, "videoCoinsReward");
+                    Check(merchantReward == 1500, "Merchant offers 1500 coins for a video");
+                    Call(merchant, "RefreshBonuses");
+                    Check(Get<TMP_Text>(merchant, "bonusRewardText").text == $"+{merchantReward:N0} монет", "Bonus card shows the configured reward");
                     coins = player.totalCoins;
                     Set(RuStoreAds.Instance, "rewarded", null);
                     resultCompleted = false;
-                    Check(monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; }), "Reward request enters the existing game callback path");
+                    Check(monetization.RequestCoinsForVideo(player, merchantReward, (value, amount) => { result = value; resultCompleted = true; }), "Reward request enters the existing game callback path");
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Unavailable && !YG2.nowAdsShow && !YG2.isPauseGame,
                         "Unavailable ad releases SDK pause and reports failure without a fake video");
                     Check(player.totalCoins == coins, "Unavailable ad grants no coins");
@@ -244,7 +249,7 @@ public static class RuStoreChecks
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     client = Get<object>(ad, "_client");
                     resultCompleted = false;
-                    Check(monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; }), "Loaded rewarded ad is requested once");
+                    Check(monetization.RequestCoinsForVideo(player, merchantReward, (value, amount) => { result = value; resultCompleted = true; }), "Loaded rewarded ad is requested once");
                     // Native AdActivity can suspend Unity before its queued OnAdShown runs.
                     Set(RuStoreAds.Instance, "showDeadline", Time.unscaledTime - 1f);
                     Emit("OnAdShown", EventArgs.Empty);
@@ -257,7 +262,7 @@ public static class RuStoreChecks
                     Check(YG2.isPauseGame && YG2.nowRewardAdv && AudioListener.pause, "Real adapter pauses gameplay while an ad is shown");
                     Emit("OnRewarded", new Reward(1, "reward")); Emit("OnRewarded", new Reward(1, "reward")); Next(); break;
                 case 4:
-                    Check(player.totalCoins == coins + 1000, "Duplicate vendor reward callbacks grant exactly one coin reward");
+                    Check(player.totalCoins == coins + 1500, "Duplicate vendor reward callbacks grant exactly one coin reward");
                     Emit("OnAdDismissed", EventArgs.Empty); Next(); break;
                 case 5:
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Granted, "Dismissal completes the granted game reward");
@@ -268,7 +273,7 @@ public static class RuStoreChecks
                 case 6:
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     client = Get<object>(ad, "_client"); coins = player.totalCoins; resultCompleted = false;
-                    monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; });
+                    monetization.RequestCoinsForVideo(player, merchantReward, (value, amount) => { result = value; resultCompleted = true; });
                     Emit("OnAdShown", EventArgs.Empty); Emit("OnAdDismissed", EventArgs.Empty); Next(); break;
                 case 7:
                     Check(resultCompleted && result == GameMonetization.CoinsRewardResult.Cancelled && player.totalCoins == coins, "Closing before reward grants nothing and remains playable");
@@ -276,7 +281,7 @@ public static class RuStoreChecks
                 case 8:
                     ad = Get<RewardedAd>(RuStoreAds.Instance, "rewarded"); if (ad == null) return;
                     resultCompleted = false;
-                    monetization.RequestCoinsForVideo(player, 1000, (value, amount) => { result = value; resultCompleted = true; });
+                    monetization.RequestCoinsForVideo(player, merchantReward, (value, amount) => { result = value; resultCompleted = true; });
                     Call(RuStoreAds.Instance, "OnApplicationFocus", false);
                     Call(RuStoreAds.Instance, "OnApplicationPause", true);
                     Set(RuStoreAds.Instance, "showDeadline", Time.unscaledTime - 1f);
@@ -521,6 +526,142 @@ public static class RuStoreChecks
         UnityEngine.Object.Destroy(root);
     }
 
+    static void CheckWinterCamp()
+    {
+        var animals = UnityEngine.Object.FindObjectsOfType<Animals>();
+        Check(animals.Length > 0 && animals.All(a => a.GetComponents<Collider2D>().All(c => !c.enabled || c.isTrigger)),
+            "Camp animals only have proximity triggers");
+        Check(animals.Any(a => Vector2.Distance(Get<Vector2>(a,"home"), a.transform.position) > .05f), "Pasture movement");
+        var world = player.GetComponent<WinterWorld>();
+        Call(world, "Refresh");
+        WinterFestival.Wear(1);
+        Call(world, "Refresh");
+        var hatSprite = Get<SpriteRenderer>(world, "hat");
+        var soldier = player.GetComponent<SpriteRenderer>().sprite;
+        Check(hatSprite.sprite.name == "ScoutCap" && hatSprite.transform.localPosition == Vector3.zero
+            && hatSprite.sprite.rect.size == soldier.rect.size && hatSprite.sprite.pivot == soldier.pivot
+            && hatSprite.sprite.pixelsPerUnit == soldier.pixelsPerUnit,
+            "Soldier cap shares the top-down sprite frame");
+        WinterFestival.Wear(2);
+        Call(world, "Refresh");
+        Check(animals.All(a => a.GetComponent<WinterCap>() != null), "All farm animals have caps");
+        var samples = new GameObject("AnimalFrameTest");
+        int row = 0;
+        foreach (var group in animals.GroupBy(a => a.GetComponent<Animator>().runtimeAnimatorController))
+        {
+            int column = 0;
+            foreach (var clip in group.Key.animationClips.Distinct().OrderBy(c => c.name))
+            foreach (var binding in AnimationUtility.GetObjectReferenceCurveBindings(clip).Where(b => b.propertyName == "m_Sprite"))
+            foreach (var key in AnimationUtility.GetObjectReferenceCurve(clip, binding))
+            {
+                var sample = new GameObject(clip.name, typeof(SpriteRenderer));
+                sample.transform.SetParent(samples.transform);
+                var sr = sample.GetComponent<SpriteRenderer>();
+                sr.sprite = (Sprite)key.value;
+                sr.sortingOrder = 20;
+                sr.flipX = column % 2 == 1;
+                sample.transform.position = Camera.main.transform.position + new Vector3((column++ - 4) * 2.1f, 3f - row * 2.6f, 6);
+                sample.transform.localScale = Vector3.one * (1.7f / sr.sprite.bounds.size.x);
+                WinterCap.Dress(sample);
+                var hat = sample.transform.Find("Cap")?.GetComponent<SpriteRenderer>();
+                Check(hat != null && hat.enabled && hat.flipX == sr.flipX &&
+                    (hat.transform.localPosition.x > 0) == sr.flipX, "Animal head and mirror " + sr.sprite.name);
+            }
+            row++;
+        }
+        Check(row == 3, "Sheep, cattle and chickens");
+        WinterShot("qa-farm");
+        samples.SetActive(false);
+        UnityEngine.Object.Destroy(samples);
+        WinterFestival.ToggleWeather();
+        Call(world, "Refresh");
+        Check(animals.All(a => !a.transform.Find("Cap").GetComponent<SpriteRenderer>().enabled), "Summer hides animal caps");
+        WinterFestival.ToggleWeather();
+        Call(world, "Refresh");
+        Check(animals.All(a => a.GetComponents<WinterCap>().Length == 1), "No duplicate hats after weather change");
+    }
+
+    static void CheckShore()
+    {
+        var zones = UnityEngine.Object.FindObjectsOfType<DeadZone>().Where(z => Get<WaveSpawner>(z,"arenaOwner") == null).ToArray();
+        var water = zones.Single(z => z.GetComponent<Tilemap>() != null);
+        var map = GameObject.Find("Barear (1)").GetComponent<Tilemap>();
+        var deep = water.GetComponent<Tilemap>();
+        var land = GameObject.Find("Ground").GetComponent<Tilemap>();
+        var trigger = player.GetComponents<Collider2D>().First(c => c.isTrigger);
+        var body = player.GetComponent<Rigidbody2D>();
+        var start = player.transform.position;
+        var originalHp = player.hp;
+        void Place(Vector3 point)
+        {
+            player.transform.position = new Vector3(point.x, point.y, start.z);
+            body.position = point;
+            Physics2D.SyncTransforms();
+        }
+        var stay = typeof(DeadZone).GetMethod("OnTriggerStay2D", Fields);
+        void Contact(DeadZone zone) => stay.Invoke(zone, new object[] {trigger});
+        Set(player, "invulnerableUntil", 0f);
+        Set(player, "shieldActive", false);
+        Set(water, "nextDamage", 0f);
+        int tested = 0;
+        var poison = typeof(PlayerController).GetMethod("OnTriggerEnter2D", Fields);
+        foreach (var zone in zones.Where(z => z.CompareTag("Poison")))
+            poison.Invoke(player, new object[] {zone.GetComponent<Collider2D>()});
+        Check(player.hp == originalHp, "Water boxes never apply poison");
+        foreach (var cell in map.cellBounds.allPositionsWithin)
+        {
+            if (cell.x < 70 || cell.x > 112 || cell.y < -3 || cell.y > 27 || !map.HasTile(cell)) continue;
+            foreach (var step in new[] { Vector3Int.up, Vector3Int.down, Vector3Int.left, Vector3Int.right })
+            {
+                if (!land.HasTile(cell + step) || map.HasTile(cell + step)) continue;
+                Place(map.GetCellCenterWorld(cell) + (Vector3)step * .56f);
+                foreach (var zone in zones) Contact(zone);
+                tested++;
+            }
+        }
+        Check(tested > 60 && player.hp == originalHp, "Dry shoreline contacts " + tested + " HP " + player.hp);
+        Vector3? submerged = null;
+        foreach (var c in deep.cellBounds.allPositionsWithin)
+        {
+            if (c.x <= 75 || c.x >= 105 || c.y <= -6 || c.y >= 35 || !deep.HasTile(c)) continue;
+            if (!water.GetComponent<Collider2D>().OverlapPoint(deep.GetCellCenterWorld(c))) continue;
+            submerged = deep.GetCellCenterWorld(c);
+            break;
+        }
+        Check(submerged.HasValue, "Found a deep water contact");
+        Place(submerged.Value);
+        Contact(water); Contact(water);
+        Check(player.hp == originalHp - water.damage, "Actual water damages only once per contact interval, HP " + player.hp);
+        player.hp = originalHp;
+        var red = WaveSpawner.FindArena(true);
+        var sea = red.transform.root.GetComponentInChildren<DeadZone>();
+        var island = GameObject.Find("CrimsonGround").GetComponent<Tilemap>();
+        Set(red, "playerInsideZone", true);
+        Set(red, "isWaveActive", true);
+        int corners = 0;
+        foreach (var cell in island.cellBounds.allPositionsWithin)
+        {
+            if (!island.HasTile(cell)) continue;
+            Vector3 point = island.GetCellCenterWorld(cell) + new Vector3(.43f, .43f);
+            if (red.ContainsArenaPoint(point)) continue;
+            Place(point);
+            Call(sea, "LateUpdate");
+            corners++;
+            Check(player.hp == originalHp && Vector2.Distance(player.transform.position, point) < .02f,
+                "Dry tile outside red polygon " + cell);
+        }
+        Check(corners > 0, "Exercised visible red arena corners");
+        Place(red.GetComponent<Collider2D>().bounds.center + Vector3.right * 29);
+        Call(sea, "LateUpdate");
+        Check(player.hp == originalHp - sea.damage && red.ContainsArenaPoint(player.transform.position),
+            "Beyond red shoreline: one hit and return to land");
+        Set(red, "playerInsideZone", false);
+        Set(red, "isWaveActive", false);
+        Place(start);
+        player.hp = originalHp;
+        Set(player, "invulnerableUntil", Time.time + 300f);
+    }
+
     static void CheckWinter()
     {
         var arena = WaveSpawner.FindArena(false);
@@ -546,6 +687,35 @@ public static class RuStoreChecks
             player.transform.position = target.position;
             player.GetComponent<Rigidbody2D>().position = target.position;
             Physics2D.SyncTransforms();
+        }
+        void CheckAttack(FrostGiant giant, int stage, float impact, int count)
+        {
+            void Advance(float dt) => typeof(FrostGiant).GetMethod("AdvanceCast",Fields).Invoke(giant, new object[] {dt});
+            Advance(3f);
+            var center = arena.GetComponent<Collider2D>().bounds.center;
+            center.z = player.transform.position.z;
+            giant.transform.position = center - 3 * Vector3.right;
+            player.transform.position = center + 2 * Vector3.right;
+            player.GetComponent<Rigidbody2D>().position = player.transform.position;
+            var aim = player.transform.position;
+            var hp = player.hp;
+            Set(player, "invulnerableUntil", 0f);
+            Call(giant, "BeginCast");
+            Call(arena, "RefreshSortieHud");
+            Check(Get<int>(giant,"strikeCount") == count, "Giant phase " + stage + " pattern " + Get<int>(giant,"strikeCount"));
+            Advance(impact - .16f);
+            Check(player.hp == hp, "No damage during wind-up " + stage);
+            Focus("qa-windup-" + stage, center);
+            if (stage == 2) player.transform.position = aim - Vector3.right * 1.25f;
+            Advance(.21f);
+            Focus("qa-impact-" + stage, center);
+            Advance(.4f);
+            if (stage == 3) Focus("qa-shards", center);
+            Advance(1.5f);
+            Check(player.hp == hp - (stage == 2 ? 0 : 8 + stage * 2), "Locked strike or dodge " + stage + " hp " + player.hp);
+            Check(Get<int>(giant,"strikeCount") == 0, "Ice FX released " + stage);
+            player.hp = hp;
+            Set(player, "invulnerableUntil", Time.time + 300f);
         }
         switch (phase)
         {
@@ -599,11 +769,20 @@ public static class RuStoreChecks
                 Next(); break;
             case 84:
                 Check(arena.IsArenaCleared && WinterFestival.Toys==3,"Ice clear");
+                foreach (var field in new[]{arena, WaveSpawner.FindArena(true)})
+                    Check(Get<List<WaveConfig>>(field, "waves").All(w => w.breakDuration == 10f),
+                        "10 seconds between waves, crimson=" + field.IsCrimson);
                 LaunchJob(WaveSpawner.Sortie.Siege); Next();break;
             case 85:
                 var active = Get<List<GameObject>>(arena,"activeEnemies");
                 if (Get<FrostGiant>(arena,"siegeBoss")==null)
                 {
+                    if (Get<bool>(arena, "siegeBreak"))
+                    {
+                        float remaining = Get<float>(arena, "nextReinforcement") - Time.time;
+                        Check(remaining > 9f && remaining <= 10.01f && active.Count == 0,
+                            "Siege break before wave " + Get<int>(arena, "siegeWave") + " starts at " + remaining);
+                    }
                     foreach(var enemy in active.ToArray()) if(enemy!=null) UnityEngine.Object.Destroy(enemy);
                     Set(arena,"nextReinforcement",0f);
                     frame=Time.frameCount+1;
@@ -611,15 +790,19 @@ public static class RuStoreChecks
                 }
                 var giant = Get<FrostGiant>(arena,"siegeBoss");
                 Check(Get<int>(arena,"siegeWave")==15 && ArrowDef.FindEnemy(giant)==giant,"Wave 15 target");
-                player.transform.position = giant.transform.position + Vector3.left * 4f;
-                player.GetComponent<Rigidbody2D>().position = player.transform.position;
+                Check(arena.TutorialHud.anchorMin.y < .4f, "Giant health moves to bottom");
+                CheckAttack(giant, 1, 1.05f, 4);
                 ArrowDef.DamageEnemy(giant,70);
                 Check(giant.Health==110,"Phase 2");
                 Next();break;
             case 86:
                 var boss = Get<FrostGiant>(arena,"siegeBoss");
                 Check(arena.ActiveEnemyCount>1,"Summoned guards");
+                Check(Get<List<GameObject>>(arena, "activeEnemies").Where(e => e != null && e != boss.gameObject)
+                    .All(e => Vector2.Distance(e.transform.position, boss.transform.position) > 1.8f), "Guards spawn clear of the giant");
+                CheckAttack(boss, 2, 1f, 5);
                 ArrowDef.DamageEnemy(boss,65);
+                CheckAttack(boss, 3, .88f, 7);
                 Check(arena.Blizzard,"Phase 3");Next();frame += 40;break;
             case 87:
                 Focus("giant", (player.transform.position + Get<FrostGiant>(arena,"siegeBoss").transform.position) / 2);
@@ -627,10 +810,13 @@ public static class RuStoreChecks
                 Next();break;
             case 88:
                 Check(arena.IsArenaCleared && WinterFestival.Medal && WinterFestival.Toys==4,"All toys and medal");
+                Check(arena.TutorialHud.anchorMin.y == 1, "Wave HUD returns to top after the giant");
                 Check(WaveSpawner.ClearedSorties==0,"Campaign not overwritten");
                 WinterFestival.Wear(2);player.TeleportPlayerHome();Next();frame += 40;break;
             case 89:
                 WinterShot("camp");
+                CheckWinterCamp();
+                CheckShore();
                 RuStoreMenu.OpenWinter();Click("RuStoreDialog","SnowSkins");WinterShot("skins");
                 Check(WinterFestival.Skin==2 && GameProgress.IsValid(YG2.saves,"guest"),"Valid winter save");
                 GameLocalization.SetSelection("en");
@@ -643,6 +829,7 @@ public static class RuStoreChecks
                 Set(arena, "currentWaveIndex", 2);
                 RedefineYG.PlayerPrefs.DeleteKey("ArenaWinterChest");
                 typeof(WaveSpawner).GetMethod("SpawnWinterChest",Fields).Invoke(arena,new object[]{2});
+                Check(Get<Transform>(arena,"snowChest").GetComponent<SpriteRenderer>().bounds.size.x < .6f, "Compact chest");
                 Move(Get<Transform>(arena,"snowChest"));
                 Call(arena,"UpdateWinterChest"); Call(arena,"UpdateWinterChest");
                 Check(WinterFestival.Balance == 190 && WinterFestival.Chests == 1, "Chest granted once");
@@ -687,7 +874,13 @@ public static class RuStoreChecks
                 Next(); break;
             case 91:
                 Check(arena.ActiveEnemyCount > 0 && RedefineYG.PlayerPrefs.GetInt("ArenaWaveIndex") == 7, "Wave 8 spawns and saves");
-                Check(!arena.QaLaunch(0, false, player) && !arena.QaLaunch(16, true, player) && arena.CurrentWaveNumber == 8, "Reject invalid jump");
+                Call(arena, "CompleteWave", true);
+                Check(Get<float>(arena, "breakTimeLeft") == 10 && Get<UnityEngine.UI.Text>(arena, "waveTimerText").text == "0:10",
+                    "Arena starts a ten second countdown");
+                Set(arena, "breakTimeLeft", -.01f);
+                Call(arena, "Update");
+                Check(arena.CurrentWaveNumber == 9 && arena.IsCombatActive, "Arena starts wave 9 after countdown");
+                Check(!arena.QaLaunch(0, false, player) && !arena.QaLaunch(16, true, player) && arena.CurrentWaveNumber == 9, "Reject invalid jump");
                 ui.ToggleMenu();
                 Click("RuStorePauseSafeContent", "QaAdmin");
                 Click("RuStoreDialog", "QaSiege");
@@ -713,6 +906,7 @@ public static class RuStoreChecks
                 Check(WaveSpawner.CurrentSortie == WaveSpawner.Sortie.None && arena.CurrentWaveNumber == 10 &&
                     Get<GameObject>(arena,"bossWave10").activeInHierarchy && UnityEngine.Object.FindObjectOfType<FrostGiant>() == null, "Replace siege with boss wave 10");
                 Check(!RedefineYG.PlayerPrefs.HasKey("ArenaWinterWave"), "No stale siege checkpoint");
+                Check(arena.TutorialHud.anchorMin.y == 1, "Wave HUD restored after leaving a live giant");
                 ui.ToggleMenu();
                 Click("RuStorePauseSafeContent", "QaAdmin");
                 Click("RuStoreDialog", "QaWave25");
@@ -721,6 +915,22 @@ public static class RuStoreChecks
             case 94:
                 if (!Get<bool>(arena, "bossActivated")) return;
                 Check(arena.IsFinalBossWave && arena.ActiveEnemyCount >= 2, "Jump to wave 25");
+                var panels = new[] { "shaulaHealthPanel", "bossHPBar10", "bossHPBar15" }
+                    .Select(key => (RectTransform)Get<GameObject>(arena, key).transform).ToArray();
+                var mobile = UnityEngine.Object.FindObjectOfType<MobileControls>();
+                foreach (var size in new[] { new Vector2Int(854,393), new Vector2Int(1920,1080), new Vector2Int(1024,768) })
+                {
+                    string path = Path.GetFullPath("Builds/RuStoreValidation/Winter/qa-final-" + size.x + ".png");
+                    LocalizationChecks.CaptureView(path, size.x, size.y, () =>
+                    {
+                        var bars = panels.Select(ScreenBounds).ToArray();
+                        var ammo = ScreenBounds(Get<RectTransform>(mobile, "ammoRow"));
+                        var mode = ScreenBounds((RectTransform)Get<Button>(mobile, "modeButton").transform);
+                        Check(bars.All(b => b.yMin >= 0 && b.yMax < size.y * .5f && !b.Overlaps(mode) && !b.Overlaps(ammo))
+                            && !bars[0].Overlaps(bars[1]) && !bars[0].Overlaps(bars[2]) && !bars[1].Overlaps(bars[2]),
+                            "Three boss bars below centre clear mobile controls at " + size + " " + string.Join(", ", bars) + " mode " + mode);
+                    });
+                }
                 ui.ToggleMenu();
                 Click("RuStorePauseSafeContent", "QaAdmin");
                 Click("RuStoreDialog", "QaClose");
@@ -925,9 +1135,8 @@ public static class RuStoreChecks
                     string path = Path.GetFullPath("Builds/RuStoreValidation/Previews/weekly-boss-" + view.x + ".png");
                     LocalizationChecks.CaptureView(path, view.x, view.y, () =>
                     {
-                        Call(arena.Shaula, "LayoutBossHud");
                         var healthBounds = ScreenBounds(healthPanel);
-                        Check(healthBounds.yMax < ScreenBounds(objective).yMin && arrows.Length > 0
+                        Check(healthBounds.yMax < view.y * .5f && healthBounds.yMax < ScreenBounds(objective).yMin && arrows.Length > 0
                             && arrows.All(b => !healthBounds.Overlaps(ScreenBounds((RectTransform)b.transform))),
                             "Shaula's health clears the objective and all arrow slots at " + view);
                     });
@@ -976,7 +1185,7 @@ public static class RuStoreChecks
                 var quick = UnityEngine.Object.FindObjectsOfType<TipsManager>().First(g => g.CurrentStep == TipsManager.GuideStep.FirstCrystal);
                 var first = Get<ArenaFeature>(quick, "firstCrystal");
                 Check(TipsManager.IsFirstPatrolActive && first != null && first.IsRiftTarget, "Fresh game begins at a breakable crystal");
-                Check(Get<int>(UnityEngine.Object.FindObjectOfType<Shop>(), "videoCoinsReward") == 1000, "Serialized merchant reward is 1000");
+                Check(Get<int>(UnityEngine.Object.FindObjectOfType<Shop>(), "videoCoinsReward") == 1500, "Serialized merchant reward is 1500");
                 coins = player.totalCoins;
                 Check(first.transform.parent == null && Mathf.Approximately(first.transform.lossyScale.x, 1f), "First crystal uses world units independent of UI scale");
                 var crystalSprite = first.GetComponent<SpriteRenderer>();
@@ -1034,6 +1243,7 @@ public static class RuStoreChecks
                     throw new InvalidOperationException($"Unexpected defeat UI for {WaveSpawner.CurrentSortie}: '{status}' / '{promise.text}', awaiting={death.IsAwaitingContinue}");
                 Check(true, "Defeat and revive labels refer to the active sortie");
                 death.ReturnToCamp();
+                Check(!YG2.nowAdsShow && Get<Interstitial>(RuStoreAds.Instance, "activeInterstitial") == null, "No interstitial on return to camp");
                 Check(!player.IsAwaitingRevive && WaveSpawner.CurrentSortie == WaveSpawner.Sortie.None && WaveSpawner.ClearedSorties == 4,
                     "Returning to camp after defeat keeps previously earned unlocks");
                 Finish(true, "Garrison, quick first fight, weekly boss, saves, records and achievement rewards passed.");
@@ -1081,7 +1291,7 @@ public static class RuStoreChecks
                     Call(arena, "LayoutPairedBossHud");
                     var bar = Get<GameObject>(arena, "bossHPBar10").GetComponent<RectTransform>();
                     float safeWidth = Screen.safeArea.width / Screen.width * ((RectTransform)bar.parent).rect.width;
-                    Check(Mathf.Approximately(bar.localScale.x, Mathf.Min(scale, safeWidth * .5f / 260f)),
+                    Check(Mathf.Approximately(bar.localScale.x, Mathf.Min(scale, safeWidth * .5f / (arena.IsCrimson || arena.IsFinalBossWave ? 536f : 260f))),
                         "Boss bars react to interface scale while remaining within their safe width");
                 }
             }

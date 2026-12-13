@@ -367,6 +367,9 @@ public partial class WaveSpawner
             Prefs.DeleteKey(WeeklyTimeKey);
         }
         if (sortie == Sortie.Siege) Prefs.DeleteKey(SiegeCheckpoint);
+#if LAST_SOLDIER_RUSTORE
+        SetGiantHud(false);
+#endif
         siegeBoss = null;
         sortie = Sortie.None;
         Prefs.DeleteKey(SortieClearCoinsKey);
@@ -419,6 +422,9 @@ public partial class WaveSpawner
 
     private void RefreshSortieHud()
     {
+#if LAST_SOLDIER_RUSTORE
+        if (sortie == Sortie.Siege) SetGiantHud(!arenaCleared && siegeBoss != null);
+#endif
         string objective;
         string counter;
         float progress;
@@ -431,6 +437,13 @@ public partial class WaveSpawner
                 sortieBanner.rectTransform.anchorMax = new Vector2(.76f, .89f);
             }
             counter = GameLocalization.Text("В лагерь"); progress = 1;
+        }
+        else if (sortie == Sortie.Siege && siegeBreak)
+        {
+            float left = Mathf.Max(0, nextReinforcement - Time.time);
+            objective = "Перерыв";
+            counter = $"0:{Mathf.CeilToInt(left):00}";
+            progress = 1 - left / WaveConfig.DefaultBreakDuration;
         }
         else if (sortie == Sortie.Siege)
         {

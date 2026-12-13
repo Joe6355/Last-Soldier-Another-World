@@ -47,8 +47,9 @@ public sealed class WinterWorld : MonoBehaviour
     readonly List<TilemapRenderer> tiles = new List<TilemapRenderer>();
     readonly List<Material> defaults = new List<Material>();
     Material snow;
-    Transform camp, tree, hat;
-    SpriteRenderer hero;
+    Transform camp, tree;
+    SpriteRenderer hero, hat;
+    Animals[] animals;
     Camera view;
     Transform[] flakes;
     bool winter;
@@ -58,6 +59,7 @@ public sealed class WinterWorld : MonoBehaviour
     void Start()
     {
         hero = GetComponent<SpriteRenderer>();
+        animals = FindObjectsOfType<Animals>();
         view = Camera.main;
         foreach (var tile in FindObjectsOfType<TilemapRenderer>(true))
         {
@@ -87,6 +89,12 @@ public sealed class WinterWorld : MonoBehaviour
             for (int i = 0; i < tiles.Count; i++)
                 if (tiles[i] != null) tiles[i].sharedMaterial = winter && snow != null ? snow : defaults[i];
             camp.gameObject.SetActive(winter);
+            foreach (var animal in animals)
+            {
+                if (animal == null) continue;
+                if (winter) WinterCap.Dress(animal.gameObject);
+                else if (animal.TryGetComponent<WinterCap>(out var cap)) cap.enabled = false;
+            }
             if (winter && flakes == null) BuildSnow();
             if (flakes != null) flakes[0].parent.gameObject.SetActive(winter);
         }
@@ -95,17 +103,34 @@ public sealed class WinterWorld : MonoBehaviour
         {
             decoration = next;
             if (tree != null) Destroy(tree.gameObject);
-            var fir = Attach(camp, "Fir", 2.45f, -3.1f, 1.05f);
-            fir.sortingOrder = 3;
+            var fir = Attach(camp, "Fir", 1.9f, -2.95f, .84f);
             tree = fir.transform;
+            // Sort the entire decorated tree between the terrain and the player.
+            tree.localPosition += Vector3.back * 1.5f;
+            tree.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>().sortingLayerID = hero.sortingLayerID;
             TrimTree(tree);
-            Attach(tree, "Present", .58f, -.58f, -1.26f);
+            Attach(tree, "Present", .47f, -.43f, -.97f);
         }
         if (skin == WinterFestival.Skin) return;
         skin = WinterFestival.Skin;
         if (hat != null) Destroy(hat.gameObject);
         if (skin > 0 && WinterFestival.CanWear(skin))
-            hat = Attach(transform, skin == 1 ? "Cap" : "Crown", .57f, 0, .195f).transform;
+        {
+            if (skin == 1)
+            {
+                // ScoutCap shares the 22 x 31 player frame, including its pivot.
+                hat = Attach(transform, "ScoutCap", .55f, 0, 0);
+                hat.transform.localScale = Vector3.one;
+            }
+            else
+            {
+                // Place the 19 x 14 crown at (2, 5) in the same 22 x 31 frame.
+                hat = Attach(transform, "Crown", .52f, 0, 0);
+                float ppu = hero.sprite.pixelsPerUnit;
+                hat.transform.localScale = Vector3.one * (hat.sprite.pixelsPerUnit / ppu);
+                hat.transform.localPosition = new Vector3(.5f, 3.5f, 0) / ppu;
+            }
+        }
     }
 
     void BuildSnow()
@@ -130,10 +155,9 @@ public sealed class WinterWorld : MonoBehaviour
         }
         if (hat != null && hero != null)
         {
-            var icon = hat.GetComponent<SpriteRenderer>();
-            icon.enabled = hero.enabled;
-            icon.sortingOrder = hero.sortingOrder + 2;
-            icon.color = new Color(1, 1, 1, hero.color.a);
+            hat.enabled = hero.enabled;
+            hat.sortingOrder = hero.sortingOrder + 2;
+            hat.color = new Color(1, 1, 1, hero.color.a);
         }
         if (!winter || view == null || flakes == null) return;
         var job = WaveSpawner.CurrentSortie;

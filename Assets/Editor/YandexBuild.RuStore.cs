@@ -223,5 +223,18 @@ public sealed class RuStoreGradleSettings : IPostGenerateGradleAndroidProject
         if (!PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android).Split(';').Contains("LAST_SOLDIER_RUSTORE")) return;
         string launcher = Path.GetFullPath(Path.Combine(path, "../launcher/build.gradle"));
         if (File.Exists(launcher)) File.AppendAllText(launcher, "\nandroid { ndkVersion '23.1.7779620' }\n");
+
+        // Android masks the outer part of an adaptive icon. Keep the cap inside
+        // the circle and let the full-size forest background cover the edges.
+        string icons = Path.Combine(Path.GetDirectoryName(launcher), "src/main/res/mipmap-anydpi-v26");
+        foreach (string file in new[] { "app_icon.xml", "app_icon_round.xml" })
+        {
+            string icon = Path.Combine(icons, file);
+            if (!File.Exists(icon)) continue;
+            string xml = File.ReadAllText(icon);
+            File.WriteAllText(icon, xml.Replace(
+                "<foreground android:drawable=\"@mipmap/ic_launcher_foreground\"/>",
+                "<foreground><inset android:inset=\"12%\" android:drawable=\"@mipmap/ic_launcher_foreground\"/></foreground>"));
+        }
     }
 }

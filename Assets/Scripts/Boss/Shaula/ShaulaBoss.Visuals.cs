@@ -24,6 +24,9 @@ public sealed partial class ShaulaBoss
     private Rect lastHudSafeArea;
     private int lastHudWidth, lastHudHeight;
     private float lastHudInterfaceScale;
+#if LAST_SOLDIER_RUSTORE
+    private float lastHudBottom;
+#endif
     private bool rigReady;
     private NoiseSettings impactNoise;
     private readonly List<CinemachineBasicMultiChannelPerlin> impactChannels = new List<CinemachineBasicMultiChannelPerlin>();
@@ -155,6 +158,11 @@ public sealed partial class ShaulaBoss
     {
 #if LAST_SOLDIER_RUSTORE
         float interfaceScale = RuStoreMenu.InterfaceScale;
+        if (lastHudBottom != MobileControls.BossHudBottom)
+        {
+            lastHudBottom = MobileControls.BossHudBottom;
+            lastHudWidth = -1;
+        }
 #else
         const float interfaceScale = 1f;
 #endif

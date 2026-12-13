@@ -56,6 +56,7 @@ public class MobileControls : MonoBehaviour
     private const float DefaultControlSize = .90f;
     private bool controlsReturnToSettings;
     private RectTransform ammoRow;
+    internal static float BossHudBottom { get; private set; }
     private bool? showingPatrolControls;
 #else
     private const float DefaultControlSize = 1f;
@@ -300,6 +301,23 @@ public class MobileControls : MonoBehaviour
         ammoRow = (RectTransform)directArrowButtons[0].transform.parent;
         ammoRow.anchorMin = ammoRow.anchorMax = modeRect.anchorMin = modeRect.anchorMax = new Vector2(.55f, 0);
     }
+
+    // Both touch controls and the boss HUD use the same normalized safe area,
+    // but their canvases can have different scale factors.
+    private void MeasureBossHudBottom()
+    {
+        if (IsMenuPreview || ammoRow == null || safeArea.rect.height <= 0) return;
+        BossHudBottom = UseTouch ? Mathf.Max(Top(ammoRow), Top((RectTransform)modeButton.transform)) : 0;
+        float Top(RectTransform control)
+        {
+            var min = safeArea.InverseTransformPoint(control.TransformPoint(control.rect.min));
+            var max = safeArea.InverseTransformPoint(control.TransformPoint(control.rect.max));
+            var area = safeArea.rect;
+            if (max.x < area.center.x - .25f * area.width || min.x > area.center.x + .25f * area.width) return 0;
+            float y = (max.y - area.yMin) / area.height;
+            return y <= .33f ? y : 0;
+        }
+    }
 #endif
     private void OnEnable() => YG2.onPauseGame += OnSdkPause;
     private void OnDisable()
@@ -358,6 +376,9 @@ public class MobileControls : MonoBehaviour
             wallet.anchoredPosition = touch ? new Vector2(0, -50) : walletPosition;
             mirrorProgress.anchoredPosition = touch ? new Vector2(0, 300) : progressPosition;
             touchWasEnabled = touch;
+#if LAST_SOLDIER_RUSTORE
+            MeasureBossHudBottom();
+#endif
         }
         var pixels = canvas.pixelRect;
         bool portrait = touch && pixels.height > pixels.width;
@@ -793,6 +814,9 @@ public class MobileControls : MonoBehaviour
             if (!UsesInterfaceScale(rect)) rect.localScale = Vector3.one * controlSize;
             ClampControl(rect);
         }
+#if LAST_SOLDIER_RUSTORE
+        MeasureBossHudBottom();
+#endif
     }
     private Vector2 DefaultPosition(int index)
     {
@@ -842,6 +866,9 @@ public class MobileControls : MonoBehaviour
             }
         }
         if (!editingLayout) UnityEngine.PlayerPrefs.Save();
+#if LAST_SOLDIER_RUSTORE
+        MeasureBossHudBottom();
+#endif
     }
     public void ResetControls()
     {
@@ -870,6 +897,9 @@ public class MobileControls : MonoBehaviour
         }
         sizeValueText.text = Mathf.RoundToInt(controlSize * 100) + "%";
         opacityValueText.text = Mathf.RoundToInt(controlOpacity * 100) + "%";
+#if LAST_SOLDIER_RUSTORE
+        MeasureBossHudBottom();
+#endif
     }
     private void SaveAppearance()
     {

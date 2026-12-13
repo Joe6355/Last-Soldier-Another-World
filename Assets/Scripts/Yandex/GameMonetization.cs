@@ -199,8 +199,9 @@ public sealed class GameMonetization : MonoBehaviour
         deathPanel.SetActive(false);
         gameUi.ContinueAfterDeath();
         GameProgress.SaveNow();
-        // Natural break after death; the SDK controls display frequency and availability.
+#if !LAST_SOLDIER_RUSTORE
         YG2.InterstitialAdvShow();
+#endif
     }
 
     private void SetButtons(bool enabled)

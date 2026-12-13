@@ -368,7 +368,8 @@ public class PlayerController : Sounds
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.CompareTag("Poison"))
+        // Legacy water boxes also carry this tag. DeadZone owns shore contact.
+        if (other.CompareTag("Poison") && !other.TryGetComponent<DeadZone>(out _))
         {
             StartCoroutine(ApplyPoisonDamage());
         }

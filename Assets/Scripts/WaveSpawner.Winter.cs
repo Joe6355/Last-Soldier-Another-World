@@ -8,10 +8,35 @@ public partial class WaveSpawner
     const string ChestWave = "ArenaWinterChest", SiegeCheckpoint = "ArenaWinterWave";
     float FireDuration => sortie == Sortie.Embers ? 15 : SignalDuration;
     int siegeWave, siegeRemaining;
+    bool siegeBreak;
     FrostGiant siegeBoss;
     public bool Blizzard => siegeBoss != null && siegeBoss.Fraction <= 1f / 3;
     Transform snowChest;
     float chestNotice;
+
+#if LAST_SOLDIER_RUSTORE
+    // The siege counter doubles as the giant's HP bar. Return it to its
+    // original position on victory, teleport or a switch to another arena.
+    (Vector2 anchor, Vector2 pivot, Vector2 position)? waveHudHome;
+    void SetGiantHud(bool fighting)
+    {
+        if (waveHudPanel == null) return;
+        var panel = (RectTransform)waveHudPanel.transform;
+        if (fighting)
+        {
+            waveHudHome ??= (panel.anchorMin, panel.pivot, panel.anchoredPosition);
+            RuStoreMenu.PlaceBossHud(panel, 0, safeParent: true);
+        }
+        else if (waveHudHome.HasValue)
+        {
+            var home = waveHudHome.Value;
+            panel.anchorMin = panel.anchorMax = home.anchor;
+            panel.pivot = home.pivot;
+            panel.anchoredPosition = home.position;
+            waveHudHome = null;
+        }
+    }
+#endif
 
     void BeginWinter(Vector2 center)
     {
@@ -37,6 +62,7 @@ public partial class WaveSpawner
                 }
                 break;
             case Sortie.Siege:
+                siegeBreak = false;
                 siegeWave = Mathf.Clamp(Prefs.GetInt(SiegeCheckpoint, 1), 1, SiegeFinal);
                 siegeRemaining = 3 + siegeWave / 3;
                 spawnBag.Clear();
@@ -52,8 +78,20 @@ public partial class WaveSpawner
             if (siegeBoss.Health <= 0) { FinishSortie(); return; }
             siegeBoss.Tick();
         }
+        else if (!siegeBreak && siegeWave < SiegeFinal && siegeRemaining == 0 && activeEnemies.Count == 0)
+        {
+            siegeWave++;
+            Prefs.SetInt(SiegeCheckpoint, siegeWave);
+            GameProgress.RequestSave();
+            spawnBag.Clear();
+            siegeRemaining = 3 + siegeWave / 3;
+            siegeBreak = true;
+            nextReinforcement = Time.time + WaveConfig.DefaultBreakDuration;
+            nextHint = 0;
+        }
         else if (Time.time >= nextReinforcement)
         {
+            if (siegeBreak) { siegeBreak = false; nextHint = 0; }
             if (siegeWave == SiegeFinal)
             {
                 Vector3 center = GetComponent<Collider2D>().bounds.center;
@@ -64,21 +102,13 @@ public partial class WaveSpawner
                     siegeBoss = giant.gameObject.AddComponent<FrostGiant>();
                     siegeBoss.Init(arenaPlayer, SummonSnowman);
                     activeEnemies.Add(giant.gameObject);
+                    nextHint = 0;
                 }
             }
             else if (siegeRemaining > 0)
             {
                 if (SpawnEnemy(SiegeEnemies(siegeWave))) siegeRemaining--;
                 nextReinforcement = Time.time + .55f;
-            }
-            else if (activeEnemies.Count == 0)
-            {
-                siegeWave++;
-                Prefs.SetInt(SiegeCheckpoint, siegeWave);
-                GameProgress.RequestSave();
-                spawnBag.Clear();
-                siegeRemaining = 3 + siegeWave / 3;
-                nextReinforcement = Time.time + 1.6f;
             }
         }
         if (Time.unscaledTime >= nextHint)
@@ -88,10 +118,9 @@ public partial class WaveSpawner
         }
     }
 
-    void SummonSnowman()
+    void SummonSnowman(Vector3 pos)
     {
         if (activeEnemies.Count >= 6 || slimeBossEscortPrefab == null) return;
-        var pos = siegeBoss.transform.position + (Vector3)Random.insideUnitCircle * 2f;
         var minion = Instantiate(slimeBossEscortPrefab, pos, Quaternion.identity);
         if (!RegisterSpawnedEnemy(minion)) { Destroy(minion); return; }
         var image = minion.GetComponentInChildren<SpriteRenderer>();
@@ -112,6 +141,7 @@ public partial class WaveSpawner
         point.x += waveIndex % 2 == 0 ? 3f : -3f;
         point.z = transform.position.z;
         snowChest = PlaceProp("WinterChest", transform, point, arenaPlayerSprite);
+        snowChest.localScale = Vector3.one * .55f;
     }
 
     void UpdateWinterChest()

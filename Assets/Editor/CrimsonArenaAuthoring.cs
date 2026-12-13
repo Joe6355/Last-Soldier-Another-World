@@ -123,7 +123,7 @@ public static class CrimsonArenaAuthoring
         {
             var item = waves.GetArrayElementAtIndex(i);
             item.FindPropertyRelative("waveDuration").floatValue = 90 + 4 * i;
-            item.FindPropertyRelative("breakDuration").floatValue = 20;
+            item.FindPropertyRelative("breakDuration").floatValue = WaveConfig.DefaultBreakDuration;
             item.FindPropertyRelative("maxEnemies").intValue = 32 + 6 * i;
             item.FindPropertyRelative("minDifficulty").intValue = 0;
             item.FindPropertyRelative("maxDifficulty").intValue = 8;

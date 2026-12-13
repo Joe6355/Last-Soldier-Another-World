@@ -255,6 +255,22 @@ public static class LocalizationChecks
     private static void Capture(string filename)
         => CaptureView(Path.GetFullPath("../" + filename), 1280, 720);
 
+    // RenderTexture changes the canvas size without running a frame of Update.
+    private static void RefreshCaptureLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+#if LAST_SOLDIER_RUSTORE
+        var arena = WaveSpawner.ActiveArena;
+        if (arena == null) return;
+        var controls = UnityEngine.Object.FindObjectOfType<MobileControls>();
+        if (controls != null) typeof(MobileControls).GetMethod("MeasureBossHudBottom", Private).Invoke(controls, null);
+        typeof(WaveSpawner).GetMethod("LayoutPairedBossHud", Private).Invoke(arena, null);
+        if (arena.Shaula != null) typeof(ShaulaBoss).GetMethod("LayoutBossHud", Private).Invoke(arena.Shaula, null);
+        if (WaveSpawner.CurrentSortie == WaveSpawner.Sortie.Siege)
+            typeof(WaveSpawner).GetMethod("RefreshSortieHud", Private).Invoke(arena, null);
+#endif
+    }
+
     public static void CaptureView(string filename, int width, int height, Action verify = null)
     {
         GameLocalization.RefreshAll();
@@ -284,7 +300,8 @@ public static class LocalizationChecks
                 : scaler.screenMatchMode == CanvasScaler.ScreenMatchMode.Shrink ? Mathf.Max(widthRatio, heightRatio)
                 : Mathf.Pow(2f, Mathf.Lerp(Mathf.Log(widthRatio, 2f), Mathf.Log(heightRatio, 2f), scaler.matchWidthOrHeight));
         }
-        Canvas.ForceUpdateCanvases(); foreach (var camera in cameras) camera.Render();
+        RefreshCaptureLayout();
+        foreach (var camera in cameras) camera.Render();
         var previous=RenderTexture.active; RenderTexture.active=target;
         var texture=new Texture2D(width,height,TextureFormat.RGB24,false);
         texture.ReadPixels(new Rect(0,0,width,height),0,0); texture.Apply();
@@ -299,6 +316,7 @@ public static class LocalizationChecks
             if (scalers[i] != null) scalers[i].enabled = scalerEnabled[i];
         }
         UnityEngine.Object.Destroy(texture); target.Release(); UnityEngine.Object.Destroy(target);
+        RefreshCaptureLayout();
         if (failure != null) throw failure;
     }
     private static void Finish(bool success, string message)

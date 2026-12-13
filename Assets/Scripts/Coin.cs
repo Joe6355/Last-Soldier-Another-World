@@ -75,7 +75,7 @@ public class Coin: Sounds
             if (player != null)
             {
                 collected = true;
-                PlaySound(sounds[0], volume: 1, destroyed: true);
+                if (sounds != null && sounds.Length > 0) PlaySound(sounds[0], volume: 1, destroyed: true);
                 player.AddCoin(coinValue);
                 if (trainingCoin) trainingCollected?.Invoke();
             }

@@ -18,6 +18,9 @@ public partial class WaveSpawner
     private Vector2 pairedHudParentSize;
     private bool pairedHudFinalWave;
     private float pairedHudInterfaceScale;
+#if LAST_SOLDIER_RUSTORE
+    private float pairedHudBottom;
+#endif
     public static WaveSpawner ActiveArena { get; private set; }
     public bool IsCrimson => crimsonArena;
     public bool IsOvertime => overtime;
@@ -46,6 +49,11 @@ public partial class WaveSpawner
         if (bossHPBar10 == null || !(bossHPBar10.transform.parent is RectTransform parent)) return;
 #if LAST_SOLDIER_RUSTORE
         float interfaceScale = RuStoreMenu.InterfaceScale;
+        if (pairedHudBottom != MobileControls.BossHudBottom)
+        {
+            pairedHudBottom = MobileControls.BossHudBottom;
+            pairedHudWidth = -1;
+        }
 #else
         const float interfaceScale = 1f;
 #endif
@@ -60,17 +68,28 @@ public partial class WaveSpawner
         float center = Screen.width > 0 ? (Screen.safeArea.center.x / Screen.width - .5f) * parent.rect.width : 0;
 #endif
         float safeWidth = Screen.width > 0 ? Screen.safeArea.width / Screen.width * parent.rect.width : parent.rect.width;
+#if LAST_SOLDIER_RUSTORE
+        bool pair = crimsonArena || IsFinalBossWave;
+        float scale = Mathf.Min(interfaceScale, safeWidth * .5f / (pair ? 536f : 260f));
+#else
         float scale = Mathf.Min(interfaceScale, safeWidth * .5f / 260f);
+#endif
         float shaulaOffset = IsFinalBossWave && shaulaHealthPanel != null
             ? shaulaHealthPanel.GetComponent<RectTransform>().sizeDelta.y * Mathf.Min(interfaceScale, safeWidth * .5f / 760f) + 8 : 0;
         Place(bossHPBar10, 0); Place(bossHPBar15, 1);
         void Place(GameObject panel, int row)
         {
             if (panel == null || !(panel.transform is RectTransform rect)) return;
-            float offset = shaulaOffset + row * 42 * scale;
 #if LAST_SOLDIER_RUSTORE
-            RuStoreMenu.PlaceBossHud(rect, offset);
+            if (!panel.TryGetComponent<UnityEngine.UI.Image>(out var background))
+            {
+                background = panel.AddComponent<UnityEngine.UI.Image>();
+                background.color = new Color32(19, 39, 32, 232);
+                background.raycastTarget = false;
+            }
+            RuStoreMenu.PlaceBossHud(rect, shaulaOffset, pair ? (row == 0 ? -138f : 138f) * scale : 0);
 #else
+            float offset = shaulaOffset + row * 42 * scale;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
             rect.anchoredPosition = new Vector2(center, bottom + 12 + offset);
 #endif

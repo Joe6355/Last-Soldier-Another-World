@@ -276,12 +276,27 @@ public static class CrimsonArenaChecks
     }
     static void TestRewards()
     {
+#if LAST_SOLDIER_RUSTORE
+        const int coinMultiplier = 3; // Crimson doubles the RuStore 1.5x pickup.
+#else
+        const int coinMultiplier = 2;
+#endif
         foreach (string id in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs" }))
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(id));
             if (prefab.GetComponent<Coin>() == null && prefab.GetComponent<AddHolyArrow>() == null && prefab.GetComponent<NewArrow>() == null) continue;
             var loot = WaveSpawner.SpawnEnemyLoot(prefab, red.GetComponent<Collider2D>().bounds.center, Quaternion.identity);
-            if (loot.TryGetComponent<Coin>(out var coin)) Check(Get<int>(coin, "coinValue") == Get<int>(prefab.GetComponent<Coin>(), "coinValue") * 2, "Coin pickup value x2: " + prefab.name);
+            if (loot.TryGetComponent<Coin>(out var coin))
+            {
+                int value = Get<int>(prefab.GetComponent<Coin>(), "coinValue") * coinMultiplier;
+                Check(Get<int>(coin, "coinValue") == value, "Coin pickup value x" + coinMultiplier + ": " + prefab.name);
+                if (coin.sounds == null || coin.sounds.Length == 0)
+                {
+                    int before = player.totalCoins;
+                    Call(coin, "OnTriggerEnter2D", player.GetComponent<Collider2D>());
+                    Check(player.totalCoins == before + value, "Pickup without an audio clip still grants coins");
+                }
+            }
             if (loot.TryGetComponent<AddHolyArrow>(out var holy)) Check(Get<int>(holy, "countArrow") == Get<int>(prefab.GetComponent<AddHolyArrow>(), "countArrow") * 2, "Holy ammunition pickup x2");
             if (loot.TryGetComponent<NewArrow>(out var arrows)) Check(Get<int>(arrows, "countArrow") == Get<int>(prefab.GetComponent<NewArrow>(), "countArrow") * 2, "Ammunition pickup x2: " + prefab.name);
             UnityEngine.Object.Destroy(loot);
@@ -291,6 +306,9 @@ public static class CrimsonArenaChecks
         Check(stats.TotalKills == kills + 3 && stats.Mmr == mmr + 6, "Red MMR x2 preserves accurate enemy statistics");
         potions = player.PotionCount; coins = player.totalCoins;
         Call(red, "CompleteWave", true);
+#if LAST_SOLDIER_RUSTORE
+        Check(Get<float>(red, "breakTimeLeft") == 10f, "Ten seconds of rest on the crimson arena");
+#endif
         Check(stats.completedWaves == waves + 1 && stats.Mmr == mmr + 206, "Red wave gives 200 MMR with one actual completed wave");
         Check(player.PotionCount == potions + 1 && player.totalCoins == coins, "Ordinary red clear grants a guaranteed potion without inventing coins");
         var summary = Stats.ReadLeaderboardSummary();
@@ -372,7 +390,7 @@ public static class CrimsonArenaChecks
         foreach (var panel in new[] { first, second })
         {
 #if LAST_SOLDIER_RUSTORE
-            Check(panel.anchorMin.y > .5f && panel.anchorMax.y <= .84f && panel.pivot.y == 1, "Paired boss health is anchored below the objective: " + panel.name);
+            Check(panel.anchorMin.y >= 0 && panel.anchorMax.y < .5f && panel.pivot.y == 0, "Paired boss health uses the lower playfield: " + panel.name);
 #else
             Check(panel.anchorMin.y == 0 && panel.anchorMax.y == 0 && panel.pivot.y == 0, "Paired boss health is bottom anchored: " + panel.name);
 #endif
@@ -382,14 +400,16 @@ public static class CrimsonArenaChecks
             float bottom = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[0]).y;
             float top = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[1]).y;
 #if LAST_SOLDIER_RUSTORE
-            Check(bottom > Screen.height * .5f && top <= Screen.safeArea.yMax, "Paired boss health leaves the lower playfield clear: " + panel.name);
+            Check(bottom >= Screen.safeArea.yMin && top < Screen.height * .5f, "Paired boss health stays in the safe lower half: " + panel.name);
 #else
             Check(bottom >= Screen.safeArea.yMin && top < Screen.height * .25f, "Paired boss health stays near the safe bottom: " + panel.name);
 #endif
             foreach (var label in panel.GetComponentsInChildren<TMPro.TMP_Text>())
             { label.ForceMeshUpdate(); Check(!label.isTextOverflowing && !label.raycastTarget, "Paired boss label fits without blocking input: " + label.text); }
         }
-        Check(Mathf.Abs(second.anchoredPosition.y - first.anchoredPosition.y) >= first.rect.height * first.localScale.y, "The two boss health panels never overlap");
+        Check(Mathf.Abs(second.anchoredPosition.y - first.anchoredPosition.y) >= first.rect.height * first.localScale.y
+            || Mathf.Abs(second.anchoredPosition.x - first.anchoredPosition.x) >= first.rect.width * first.localScale.x,
+            "The two boss health panels never overlap");
     }
     static void Capture(string name, Vector3 point, float size)
     {
@@ -402,6 +422,8 @@ public static class CrimsonArenaChecks
     {
         SessionState.SetBool(Flag, false); EditorApplication.update -= Tick; Application.logMessageReceived -= Log;
         File.WriteAllText(Path.GetFullPath("../crimson-v19-checks.txt"), (success ? "PASS" : "FAIL") + "\n" + message + "\n" + string.Join("\n", checks));
-        Debug.Log((success ? "CRIMSON_V19_PASS: " : "CRIMSON_V19_FAIL: ") + message); EditorApplication.Exit(success ? 0 : 1);
+        Debug.Log((success ? "CRIMSON_V19_PASS: " : "CRIMSON_V19_FAIL: ") + message);
+        // A failure can be reported from inside a physics callback.
+        EditorApplication.delayCall += () => EditorApplication.Exit(success ? 0 : 1);
     }
 }

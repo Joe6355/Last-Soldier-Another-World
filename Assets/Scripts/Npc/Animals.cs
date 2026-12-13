@@ -1,125 +1,126 @@
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
 public class Animals : Sounds
 {
-    [Header("Настройки точек и скорости")]
-    [SerializeField] private Transform[] waypoints; // Точки, к которым животное будет двигаться
-    [SerializeField] private float moveSpeed = 2f; // Скорость движения
+    [Header("РџСЂРѕРіСѓР»РєР°")]
+    [SerializeField] private Transform[] waypoints;
+    [SerializeField] private float moveSpeed = 2f;
+    [SerializeField] private Animator animator;
+    [SerializeField] private Transform spriteTransform;
+    [SerializeField] private float stopDistance = .1f;
+    [SerializeField] private float waitAfterEat = 1f;
 
-    [Header("Ссылки на аниматор и прочее")]
-    [SerializeField] private Animator animator; // Аниматор для переключения анимаций
-    [SerializeField] private Transform spriteTransform; // Трансформ спрайта для изменения масштаба
+    private SpriteRenderer animal;
+    private Rigidbody2D body;
+    private Vector2 home;
+    private Coroutine stopSoundCoroutine;
+    private readonly RaycastHit2D[] obstacles = new RaycastHit2D[1];
 
-    [Header("Прочие настройки")]
-    [SerializeField] private float stopDistance = 0.1f; // Расстояние остановки
-    [SerializeField] private float waitAfterEat = 1f; // Задержка после еды
-
-    private Transform currentTarget; // Текущая цель
-    private Coroutine stopSoundCoroutine; // Корутину для остановки звука
-    private bool isEating = false; // Флаг состояния "Еда"
+    private void Awake()
+    {
+        // The scene adds another solid box even on animals with a prefab box.
+        // Keep only the sound trigger, including while a player dashes through.
+        foreach (var shape in GetComponents<Collider2D>())
+            if (!shape.isTrigger) shape.enabled = false;
+        if (TryGetComponent(out body))
+        {
+            body.bodyType = RigidbodyType2D.Kinematic;
+            body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+    }
 
     private void Start()
     {
-        if (waypoints.Length > 0)
-        {
-            currentTarget = waypoints[Random.Range(0, waypoints.Length)];
+        animal = spriteTransform.GetComponent<SpriteRenderer>();
+        home = transform.position;
+        if (waypoints != null && waypoints.Length > 0 && moveSpeed > 0)
             StartCoroutine(MoveAndEatRoutine());
-        }
-        else
+    }
+
+    // The clips show a side view. Graze in short, mostly lateral stretches
+    // towards the pasture markers instead of sliding across the whole camp.
+    private bool NextStep(out Vector2 target)
+    {
+        Vector2 start = transform.position;
+        target = start;
+        int first = Random.Range(0, waypoints.Length);
+        for (int i = 0; i < waypoints.Length; i++)
         {
-            Debug.LogWarning("Не заданы точки для перемещения!");
+            var marker = waypoints[(first + i) % waypoints.Length];
+            if (marker == null) continue;
+            Vector2 direction = (Vector2)marker.position - start;
+            if (direction.sqrMagnitude < 1f) continue;
+            float length = Mathf.Min(direction.magnitude, moveSpeed * Random.Range(3f, 6f));
+            var step = direction.normalized * length + Random.insideUnitCircle * .4f;
+            if (Mathf.Abs(step.x) < Mathf.Max(.5f, Mathf.Abs(step.y) * .75f)) continue;
+            if ((start + step - home).sqrMagnitude > 25f) continue;
+            var filter = new ContactFilter2D { useTriggers = false };
+            if (Physics2D.CircleCast(start, animal.bounds.extents.y, step.normalized, filter, obstacles, step.magnitude) != 0)
+                continue;
+            target = start + step;
+            return true;
         }
+        return false;
     }
 
     private IEnumerator MoveAndEatRoutine()
     {
+        var tick = new WaitForFixedUpdate();
+        yield return new WaitForSeconds(Random.Range(.1f, 1.4f));
         while (true)
         {
-            // Движение к точке
-            while (Vector2.Distance(transform.position, currentTarget.position) > stopDistance)
+            if (NextStep(out var target))
             {
-                if (!isEating)
+                animal.flipX = target.x > transform.position.x;
+                animator.SetTrigger("Walk");
+                float speed = 0;
+                while (true)
                 {
-                    animator.SetTrigger("Walk"); // Анимация ходьбы
+                    yield return tick;
+                    Vector2 position = body != null ? body.position : (Vector2)transform.position;
+                    float remaining = Vector2.Distance(position, target);
+                    if (remaining <= stopDistance) break;
+                    speed = Mathf.MoveTowards(speed, Mathf.Min(moveSpeed, remaining * 4f), moveSpeed * 6f * Time.fixedDeltaTime);
+                    var step = Vector2.MoveTowards(position, target, speed * Time.fixedDeltaTime);
+                    if (body != null) body.MovePosition(step);
+                    else transform.position = new Vector3(step.x, step.y, transform.position.z);
                 }
-
-                Vector2 direction = currentTarget.position - transform.position;
-
-                // Зеркалим спрайт в зависимости от направления
-                FlipSprite(direction.x);
-
-                // Двигаем объект
-                transform.position = Vector3.MoveTowards(
-                    transform.position,
-                    new Vector3(currentTarget.position.x, currentTarget.position.y, transform.position.z),
-                    moveSpeed * Time.deltaTime
-                );
-
-                yield return null; // Ждём до следующего кадра
+                animator.SetTrigger("Idle");
+                yield return new WaitForSeconds(.65f);
             }
 
-            // Останавливаемся у точки
-            animator.SetTrigger("Idle"); // Анимация ожидания
-            yield return new WaitForSeconds(0.5f); // Короткая пауза перед едой
-
-            // Переходим в состояние "Еда"
-            isEating = true;
             animator.SetTrigger("Eat");
+            // Wait for the transition before reading the eating clip's length.
+            yield return new WaitForSeconds(.3f);
             yield return new WaitForSeconds(animator.GetCurrentAnimatorStateInfo(0).length + waitAfterEat);
-
-            // Выбираем новую точку
-            if (waypoints.Length > 0)
-            {
-                currentTarget = waypoints[Random.Range(0, waypoints.Length)];
-            }
-
-            isEating = false; // Сбрасываем состояние
-        }
-    }
-
-    private void FlipSprite(float directionX)
-    {
-        if (directionX < 0)
-        {
-            spriteTransform.localScale = new Vector3(1, 1, 1); // Обычный масштаб
-        }
-        else if (directionX > 0)
-        {
-            spriteTransform.localScale = new Vector3(-1, 1, 1); // Отзеркаливание по X
+            animator.SetTrigger("Idle");
+            yield return new WaitForSeconds(Random.Range(.5f, 1.4f));
         }
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision.CompareTag("Player"))
+        if (!collision.CompareTag("Player")) return;
+        if (stopSoundCoroutine != null)
         {
-            if (stopSoundCoroutine != null)
-            {
-                StopCoroutine(stopSoundCoroutine); // Останавливаем предыдущую корутину остановки звука
-                stopSoundCoroutine = null;
-            }
-
-            // Проигрываем звук
-            PlaySound(sounds[0], volume: 0.5f, destroyed: false);
+            StopCoroutine(stopSoundCoroutine);
+            stopSoundCoroutine = null;
         }
+        if (!audioSrc.isPlaying && sounds.Length > 0) PlaySound(sounds[0], volume: .5f);
     }
 
     private void OnTriggerExit2D(Collider2D collision)
     {
-        if (collision.CompareTag("Player"))
-        {
-            // Останавливаем звук с задержкой
-            stopSoundCoroutine = StartCoroutine(StopSoundAfterDelay(1f));
-        }
+        if (!collision.CompareTag("Player")) return;
+        if (stopSoundCoroutine != null) StopCoroutine(stopSoundCoroutine);
+        stopSoundCoroutine = StartCoroutine(StopSoundAfterDelay(1f));
     }
 
     private IEnumerator StopSoundAfterDelay(float delay)
     {
         yield return new WaitForSeconds(delay);
-        if (audioSrc != null)
-        {
-            audioSrc.Stop();
-        }
+        audioSrc.Stop();
+        stopSoundCoroutine = null;
     }
 }

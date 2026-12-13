@@ -82,7 +82,7 @@ public sealed class RuStoreDeviceRewardCheck : MonoBehaviour
         var monetization = FindObjectOfType<GameMonetization>();
         if (monetization == null) return;
         phase = 3;
-        bool accepted = monetization.RequestCoinsForVideo(player, 1000, (value, amount) =>
+        bool accepted = monetization.RequestCoinsForVideo(player, 1500, (value, amount) =>
         {
             result = value; granted = amount; completed = true;
             Debug.Log("[RuStoreDeviceCheck] CALLBACK result=" + value + " granted=" + amount);
@@ -97,8 +97,8 @@ public sealed class RuStoreDeviceRewardCheck : MonoBehaviour
         if (completed && !YG2.nowAdsShow && !YG2.isPauseGame)
         {
             phase = 4;
-            bool passed = result == GameMonetization.CoinsRewardResult.Granted && granted == 1000
-                && player != null && player.totalCoins == coinsBefore + 1000;
+            bool passed = result == GameMonetization.CoinsRewardResult.Granted && granted == 1500
+                && player != null && player.totalCoins == coinsBefore + 1500;
             Debug.Log("[RuStoreDeviceCheck] " + (passed ? "PASS" : "FAIL") + " before=" + coinsBefore
                 + " after=" + (player != null ? player.totalCoins.ToString() : "missing")
                 + " granted=" + granted + " result=" + result);

@@ -30,7 +30,7 @@ public class Shop : Sounds
     [SerializeField] private Button bonusVideoButton;
     [SerializeField] private TextMeshProUGUI bonusRewardText;
     [SerializeField] private TextMeshProUGUI bonusStatusText;
-    [SerializeField, Min(1)] private int videoCoinsReward = 1000;
+    [SerializeField, Min(1)] private int videoCoinsReward = 1500;
     private string bonusMessage = "Награда за полный просмотр видео";
 
     [Header("Достижения")]

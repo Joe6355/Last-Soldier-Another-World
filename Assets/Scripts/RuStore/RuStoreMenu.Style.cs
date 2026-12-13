@@ -18,15 +18,15 @@ public sealed partial class RuStoreMenu
         new Color32(231, 107, 88, 255), new Color32(117, 197, 209, 255), new Color32(234, 194, 98, 255)
     };
 
-    // Reserve the band below the mission objective for boss health, above the touch controls.
-    internal static void PlaceBossHud(RectTransform panel, float rowOffset)
+    internal static void PlaceBossHud(RectTransform panel, float rowOffset, float xOffset = 0, bool safeParent = false)
     {
         var safe = Screen.safeArea;
-        float x = Screen.width > 0 ? safe.center.x / Screen.width : .5f;
-        float top = Screen.height > 0 ? Mathf.Min(.84f, safe.yMax / Screen.height) : .84f;
-        panel.anchorMin = panel.anchorMax = new Vector2(x, top);
-        panel.pivot = new Vector2(.5f, 1f);
-        panel.anchoredPosition = new Vector2(0, -4f - rowOffset);
+        float x = !safeParent && Screen.width > 0 ? safe.center.x / Screen.width : .5f;
+        float bottom = MobileControls.BossHudBottom;
+        if (!safeParent && Screen.height > 0) bottom = (safe.yMin + bottom * safe.height) / Screen.height;
+        panel.anchorMin = panel.anchorMax = new Vector2(x, bottom);
+        panel.pivot = new Vector2(.5f, 0f);
+        panel.anchoredPosition = new Vector2(xOffset, 10f + rowOffset);
         Frame(panel);
     }
 

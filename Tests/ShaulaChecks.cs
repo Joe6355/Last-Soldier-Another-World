@@ -120,7 +120,7 @@ public static class ShaulaChecks
                     Check(boss.GetComponentsInChildren<SpriteRenderer>().All(r => r.sortingOrder < heroSprite.sortingOrder), "Every limb stays behind the hero during overlap");
                     var hudRect = Get<GameObject>(wave, "shaulaHealthPanel").GetComponent<RectTransform>();
 #if LAST_SOLDIER_RUSTORE
-                    Check(hudRect.anchorMax.y <= .84f && hudRect.anchorMin.y > .5f && hudRect.pivot.y == 1f, "Boss health uses the upper playfield below the mission objective");
+                    Check(hudRect.anchorMin.y >= 0 && hudRect.anchorMax.y < .5f && hudRect.pivot.y == 0, "Boss health uses the lower playfield");
                     Check(hudRect.sizeDelta.y == 76, "The Android boss HUD retains its compact height");
 #else
                     Check(hudRect.anchorMin.y == 0 && hudRect.anchorMax.y == 0 && hudRect.anchoredPosition.y > 0, "Boss health is anchored inside the bottom of the screen");
@@ -478,11 +478,12 @@ public static class ShaulaChecks
     }
     static void CheckFinalHud()
     {
+        Call(boss, "LayoutBossHud");
         Call(wave, "LayoutPairedBossHud"); Canvas.ForceUpdateCanvases();
         var panels = new[] { Get<GameObject>(wave, "shaulaHealthPanel"), Get<GameObject>(wave, "bossHPBar10"), Get<GameObject>(wave, "bossHPBar15") };
         Check(panels.All(panel => panel.transform.parent == panels[0].transform.parent), "All final health panels share the same canvas scaling");
 #if LAST_SOLDIER_RUSTORE
-        float edge = Screen.safeArea.yMax;
+        var occupied = new List<Rect>();
 #else
         float edge = Screen.safeArea.yMin;
 #endif
@@ -494,8 +495,11 @@ public static class ShaulaChecks
             float bottom = RectTransformUtility.WorldToScreenPoint(camera, corners[0]).y;
             float nextTop = RectTransformUtility.WorldToScreenPoint(camera, corners[1]).y;
 #if LAST_SOLDIER_RUSTORE
-            Check(nextTop <= edge + .5f && bottom > Screen.height * .5f, "All three boss panels fit above the touch controls without overlapping: " + panel.name);
-            edge = bottom;
+            var bounds = Rect.MinMaxRect(RectTransformUtility.WorldToScreenPoint(camera, corners[0]).x, bottom,
+                RectTransformUtility.WorldToScreenPoint(camera, corners[2]).x, nextTop);
+            Check(bottom >= Screen.safeArea.yMin && nextTop < Screen.height * .5f && !occupied.Any(other => bounds.Overlaps(other)),
+                "Boss panels fit in the lower half without overlapping: " + panel.name);
+            occupied.Add(bounds);
 #else
             Check(bottom >= edge - .5f && nextTop < Screen.height * .3f, "All three panels fit below the arena without overlapping: " + panel.name);
             edge = nextTop;

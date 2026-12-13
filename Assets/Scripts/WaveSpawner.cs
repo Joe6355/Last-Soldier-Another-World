@@ -21,8 +21,9 @@ public class WaveConfig
     [Header("Интервал спавна (0 — общая настройка)")]
     [Min(0)] public float spawnInterval;
 
+    public const float DefaultBreakDuration = 10f;
     [Header("Перерыв после волны (сек)")]
-    public float breakDuration = 15f;   // Отдых между волнами
+    public float breakDuration = DefaultBreakDuration;
 }
 
 public partial class WaveSpawner : MonoBehaviour
@@ -567,6 +568,7 @@ public partial class WaveSpawner : MonoBehaviour
     {
         isBreakActive = true;
         breakTimeLeft = waves[currentWaveIndex].breakDuration;
+        if (breakTimeLeft > 0) UpdateWaveUI(breakTimeLeft, breakTimeLeft, false);
 
         if (breakIndicator != null)
             breakIndicator.SetActive(true);

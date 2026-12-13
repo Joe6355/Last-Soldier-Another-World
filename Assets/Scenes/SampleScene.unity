@@ -18550,7 +18550,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "+1000 \u043C\u043E\u043D\u0435\u0442"
+  m_text: "+1500 \u043C\u043E\u043D\u0435\u0442"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -232416,175 +232416,175 @@ MonoBehaviour:
     maxEnemies: 3
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 1
     maxEnemies: 5
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 1
     maxEnemies: 6
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 2
     maxEnemies: 6
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 2
     maxEnemies: 7
     enemyTypes: 0100000003000000040000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 3
     maxEnemies: 7
     enemyTypes: 00000000010000000200000003000000040000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 3
     maxEnemies: 8
     enemyTypes: 00000000010000000200000003000000040000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 3
     maxEnemies: 8
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 4
     maxEnemies: 9
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 4
     maxEnemies: 10
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 500
     minDifficulty: 0
     maxDifficulty: 0
     maxEnemies: 15
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 5
     maxEnemies: 13
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 5
     maxEnemies: 15
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 5
     maxEnemies: 20
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 22
     enemyTypes: 
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 600
     minDifficulty: 0
     maxDifficulty: 0
     maxEnemies: 30
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 100
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 100
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 120
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 300
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 260
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 360
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 200
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 390
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 220
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 420
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 240
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 450
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 260
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 5
+    breakDuration: 10
   - waveDuration: 480
     minDifficulty: 0
     maxDifficulty: 6
     maxEnemies: 0
     enemyTypes: 
     spawnInterval: 1.3
-    breakDuration: 5
+    breakDuration: 10
   spawnInterval: 1
   spawnOffsetRange: {x: 1, y: 1}
   reinforcementFirstWave: 16
@@ -234717,7 +234717,7 @@ MonoBehaviour:
   bonusVideoButton: {fileID: 1970773017}
   bonusRewardText: {fileID: 83482613}
   bonusStatusText: {fileID: 1812333961}
-  videoCoinsReward: 1000
+  videoCoinsReward: 1500
   achievementsContent: {fileID: 1302653560}
   achievementsTab: {fileID: 676803249}
   achievementsScroll: {fileID: 826279569}
@@ -264950,182 +264950,182 @@ MonoBehaviour:
     maxEnemies: 32
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 94
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 38
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 98
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 44
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 102
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 50
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 106
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 56
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 110
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 62
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 114
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 68
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 118
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 74
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 122
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 80
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 126
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 86
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 130
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 92
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 134
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 98
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 138
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 104
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 142
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 110
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 146
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 116
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 150
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 122
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 154
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 128
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 158
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 134
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 162
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 140
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 166
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 146
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 0
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 170
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 152
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 174
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 158
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 178
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 164
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 182
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 170
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 186
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 176
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   - waveDuration: 190
     minDifficulty: 0
     maxDifficulty: 8
     maxEnemies: 182
     enemyTypes: 000000000100000002000000030000000400000005000000060000000700000008000000
     spawnInterval: 1.3
-    breakDuration: 20
+    breakDuration: 10
   spawnInterval: 1
   spawnOffsetRange: {x: 1, y: 1}
   reinforcementFirstWave: 16
