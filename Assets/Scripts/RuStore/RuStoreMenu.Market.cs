@@ -114,7 +114,13 @@ public sealed partial class RuStoreMenu
             TapButton button = null;
             button = Button(parent, id, title, x, y, right, top, () =>
             {
-                if (Active && button != null && button.isActiveAndEnabled && button.interactable) action();
+                if (!Active || button == null || !button.isActiveAndEnabled || !button.interactable) return;
+                bool confirming = offer.HasValue;
+                action();
+                // The row was replaced under the finger. A second tap there would otherwise
+                // confirm a new offer, reopen a different one or overwrite the receipt.
+                if (Active && confirming != offer.HasValue && !button.gameObject.activeInHierarchy)
+                    Home.StartCoroutine(GuardPreviousButton(body, (RectTransform)button.transform));
             });
             button.image.color = Face;
             var caption = button.GetComponentInChildren<TMP_Text>();

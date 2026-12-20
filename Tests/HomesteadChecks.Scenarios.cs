@@ -136,8 +136,28 @@ public static partial class HomesteadChecks
         Tap("MarketTabDinner");
         yield return 3;
         Shot("dinner", 854, 393);
+        Tap("MarketTabTrade");
+        Tap("MarketSeeds");
+        ConfirmTwice();
         Tap("MarketClose");
+        At(now.AddHours(24));
+        Warp(plot + Vector2.up * 1.15f);
+        yield return 8;
+        Talk("Грядка");
         yield return 2;
+        var slot = Key("PlotAction0");
+        var position = Area((RectTransform)slot.transform).center;
+        Expect(market.Seeds == 1 && FirstButtonAt(position) == slot, "Ripe slot with a spare seed");
+        Tap("PlotAction0");
+        yield return 1;
+        Expect(market.Fresh == 1 && market.Seeds == 1 && FirstButtonAt(position) == null,
+            "A second tap on Harvest cannot plant without intent");
+        double unguarded = Time.realtimeSinceStartupAsDouble + .50;
+        while (Time.realtimeSinceStartupAsDouble < unguarded) yield return 1;
+        Expect(FirstButtonAt(position) == slot, "Can intentionally sow again");
+        Tap("PlotAction0");
+        Expect(market.Seeds == 0 && market.Fresh == 1, "Only a fresh tap spends the seed");
+        Tap("BedClose");
     }
 }
 #endif

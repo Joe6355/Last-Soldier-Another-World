@@ -7,6 +7,20 @@ using static CampHomestead;
 
 public sealed partial class RuStoreMenu
 {
+    // Market confirmations and harvested plots can change action directly under a finger.
+    // Intercept a repeated touch only over the old button, even while game time is paused.
+    static System.Collections.IEnumerator GuardPreviousButton(RectTransform surface, RectTransform source)
+    {
+        var guard = Node(surface, "CampTouchGuard", .5f, .5f, .5f, .5f);
+        guard.offsetMin = surface.InverseTransformPoint(source.TransformPoint(source.rect.min));
+        guard.offsetMax = surface.InverseTransformPoint(source.TransformPoint(source.rect.max));
+        var hit = guard.gameObject.AddComponent<Image>();
+        hit.color = Color.clear;
+        hit.raycastTarget = true;
+        yield return new WaitForSecondsRealtime(.34f);
+        if (guard != null) Destroy(guard.gameObject);
+    }
+
     static Image GardenIcon(Transform parent, Sprite sprite, float left, float bottom, float right, float top)
     {
         var icon = Node(parent, "Icon", left, bottom, right, top).gameObject.AddComponent<Image>();
@@ -90,6 +104,8 @@ public sealed partial class RuStoreMenu
                 {
                     int stage = home.Market.Stage(bed.planted[slot]);
                     if (stage == 0 || stage == 3) home.Tend(bed, slot, stage == 0);
+                    if (stage == 3 && bed.planted[slot] == 0 && home.Market.Seeds > 0)
+                        home.StartCoroutine(GuardPreviousButton(plot, (RectTransform)actions[slot].transform));
                 });
             }
             sowAll = Button(panel, "SowAll", L("Засеять грядку", "Sow empty plots"), .055f, .18f, .491f, .301f,

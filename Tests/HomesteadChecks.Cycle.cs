@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
@@ -55,6 +56,43 @@ public static partial class HomesteadChecks
         int coins = home.Balance;
         b.onClick.Invoke();
         Expect(coins == home.Balance && revision == market.Revision, "Delayed second press ignored");
+    }
+
+    // A second physical tap is raycast against the replacement UI, unlike invoking a stale listener.
+    static Button FirstButtonAt(Vector2 position)
+    {
+        Canvas.ForceUpdateCanvases();
+        var hits = new System.Collections.Generic.List<RaycastResult>();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = position }, hits);
+        notes.Add("Touch " + position + " -> " + string.Join(", ", hits.Take(3).Select(x => x.gameObject.name)));
+        return hits.Count == 0 ? null : hits[0].gameObject.GetComponentInParent<Button>();
+    }
+
+    static IEnumerator TradeTouchCheck()
+    {
+        // The right side of Buy becomes Confirm. Its right side in turn covers Seeds.
+        var buy = Key("MarketBuy");
+        var trade = Area((RectTransform)buy.transform);
+        var enter = new Vector2(Mathf.Lerp(trade.xMin, trade.xMax, .83f), trade.center.y);
+        var seeds = Area((RectTransform)Key("MarketSeeds").transform).center;
+        Expect(FirstButtonAt(enter) == buy, "Trade accepts the first physical tap");
+        buy.onClick.Invoke();
+        yield return 1;
+        var confirm = Key("MarketConfirm");
+        Expect(confirm != null && FirstButtonAt(enter) == null, "A second tap on Buy cannot accept its own offer");
+        Expect(FirstButtonAt(seeds) == confirm, "The rest of the confirmation stays responsive");
+        double until = Time.realtimeSinceStartupAsDouble + .50;
+        while (Time.realtimeSinceStartupAsDouble < until) yield return 1;
+        Expect(Time.timeScale == 0 && FirstButtonAt(enter) == confirm, "Confirmation accepts a fresh tap while paused");
+        ConfirmTwice();
+        yield return 1;
+        string feedback = GameObject.Find("MarketHint").GetComponent<TMPro.TMP_Text>().text;
+        Expect(FirstButtonAt(seeds) == null && feedback.Contains("Куплено кочанов"), "Receipt protected from tap-through to Seeds");
+        Expect(FirstButtonAt(Area((RectTransform)Key("MarketSell").transform).center) == Key("MarketSell"),
+            "Unrelated actions stay responsive");
+        until = Time.realtimeSinceStartupAsDouble + .50;
+        while (Time.realtimeSinceStartupAsDouble < until) yield return 1;
+        Expect(FirstButtonAt(seeds) == Key("MarketSeeds"), "Seed purchase available after double tap");
     }
 
     static IEnumerator ReloadGame()
@@ -228,8 +266,10 @@ public static partial class HomesteadChecks
         At(now.AddMinutes(5));
         int price = market.BuyPrice;
         Tap("MarketBuyPlus");
-        Tap("MarketBuy");
-        ConfirmTwice();
+        double rest = Time.realtimeSinceStartupAsDouble + .5;
+        while (Time.realtimeSinceStartupAsDouble < rest) yield return 1;
+        var touches = TradeTouchCheck();
+        while (touches.MoveNext()) yield return touches.Current;
         Expect(home.Balance == coins + 3 * sale - 2 * price && market.Fresh == 5 && market.Batches.Count == 2 &&
             market.BuyRemaining == 1, "Bought 2 at " + price + " with separate expiry");
         long secondExpiry = market.Batches[1].ExpiresUtc;
