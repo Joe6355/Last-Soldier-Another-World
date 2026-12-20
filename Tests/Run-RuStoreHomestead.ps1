@@ -2,7 +2,7 @@
 # Use the committed Android profile in a private project. No install, signing or device access.
 [CmdletBinding()]
 param(
-    [ValidateSet('Smoke','Full','Film')][string]$Suite = 'Full',
+    [ValidateSet('Smoke','Full','Film','Admin')][string]$Suite = 'Full',
     [string]$Unity
 )
 $ErrorActionPreference = 'Stop'
@@ -39,6 +39,16 @@ if ($profile -notcontains "m_EditorVersion: $version" -or
     $settings -notmatch '(?m)^ +Android: com\.joe6355\.lastsoldier\.rustore\s*$' -or
     $settings -notmatch '(?m)^ +Android: [^ \r\n]*\bLAST_SOLDIER_RUSTORE\b' -or
     $settings -match 'LAST_SOLDIER_RUSTORE_QA') { throw 'Unexpected Android profile' }
+if ($Suite -eq 'Admin') {
+    # The QA symbol belongs only to this disposable Editor project.
+    $tail = ';StickyAdv_yg;LAST_SOLDIER_RUSTORE'
+    if ($settings.Split($tail).Count -ne 2) { throw 'Expected one Android scripting group' }
+    $settings = $settings.Replace($tail, $tail + ';LAST_SOLDIER_RUSTORE_QA')
+    if ($settings -notmatch '(?m)^ +Android: [^ \r\n]*LAST_SOLDIER_RUSTORE;LAST_SOLDIER_RUSTORE_QA') {
+        throw 'Unexpected QA symbols'
+    }
+    [IO.File]::WriteAllText("$project\ProjectSettings\ProjectSettings.asset", $settings, [Text.UTF8Encoding]::new($false))
+}
 $tests = (New-Item -ItemType Directory -Path "$project\Assets\Editor\HomesteadQA").FullName
 foreach ($file in (Get-ChildItem -LiteralPath "$project\Tests" -File)) {
     if ($file.Name -match '^(HomesteadChecks(\.\w+)?|LocalizationChecks|CampLayoutChecks|CabbageMarketChecks)\.cs$') {
@@ -47,7 +57,9 @@ foreach ($file in (Get-ChildItem -LiteralPath "$project\Tests" -File)) {
 }
 'Isolated fixture only' | Set-Content -LiteralPath "$project\Builds\.homestead-disposable"
 $steps = [ordered]@{ Smoke='smoke' }
-if ($Suite -ne 'Smoke') {
+if ($Suite -eq 'Admin') {
+    $steps = [ordered]@{ Admin='admin'; AdminAgain='admin-again' }
+} elseif ($Suite -ne 'Smoke') {
     # Week and Again reopen the same isolated save as Skills. Preserve this order.
     $steps += [ordered]@{ Run='acceptance'; Traversal='traversal'; Skills='skills'; Week='week';
         Again='again'; Dash='dash'; Ambience='ambience'; Arena='arena' }

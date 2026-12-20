@@ -40,13 +40,14 @@ def filtered(raw, symbols):
     return body
 
 
-def verify(base):
+def verify(base, qa_base=None):
     paths = ["Assets", "ProjectSettings", "Packages"]
     changes = git("diff", "--name-status", base, "--", *paths).splitlines()
     unknown = git("ls-files", "--others", "--exclude-standard", "--", *paths).splitlines()
     if unknown:
         raise ValueError(unknown)
-    added, shared = [], []
+    added, shared, qa_only = [], [], []
+    production = {"UNITY_ANDROID", "LAST_SOLDIER_RUSTORE"}
     for entry in changes:
         status, file = entry.split("\t")
         if not file.startswith("Assets/Scripts/") or status not in ("M", "A"):
@@ -74,17 +75,43 @@ def verify(base):
                 before = before[:first] + ["{"] + before[first:end] + ["}"] + before[end:]
             if before != after:
                 raise ValueError(("Non-target difference", sorted(symbols), file))
-        release = "\n".join(filtered(current, {"UNITY_ANDROID", "LAST_SOLDIER_RUSTORE"}))
-        if not release or re.search(r"\b(?:TestClock|TestZone|BlockRouteForTests|QaPlan|QaDrag|SaveForTests)\b", release):
+        release = "\n".join(filtered(current, production))
+        if file.endswith(".Qa.cs"):
+            if release or not filtered(current, production | {"LAST_SOLDIER_RUSTORE_QA"}):
+                raise ValueError(("QA controls must be exclusive to the QA profile", file))
+            qa_only.append(file)
+        elif not release or re.search(r"\b(?:TestClock|TestZone|BlockRouteForTests|Qa\w+|SaveForTests)\b", release):
             raise ValueError(("Check release directives", file))
     if not added or not shared:
         raise ValueError("Wrong baseline")
-    return dict(result="PASS", base=git("rev-parse", base).strip(), newRuStoreSources=added,
+    result = dict(result="PASS", base=git("rev-parse", base).strip(), newRuStoreSources=added,
                 sharedScripts=shared, checkedProfiles=["neither", "Android only", "RuStore symbol only"],
                 note="Static source comparison. Ignore blank lines, indentation and one enclosing pair of braces in MobileControls.")
+    if qa_only:
+        result["qaOnly"] = qa_only
+    if qa_base:
+        compared = []
+        for entry in git("diff", "--name-status", qa_base, "--", *paths).splitlines():
+            status, file = entry.split("\t")
+            if file.endswith(".meta") and file[:-5] in qa_only and status == "A":
+                continue
+            if file not in added + shared or status not in ("M", "A"):
+                raise ValueError(("Unexpected change since release candidate", entry))
+            before = git("show", qa_base + ":" + file) if status == "M" else ""
+            after = Path(file).read_text("utf-8-sig", errors="surrogateescape")
+            if filtered(before, production) != filtered(after, production):
+                raise ValueError(("QA changes altered release code", file))
+            compared.append(file)
+        if not compared or not qa_only:
+            raise ValueError("Missing QA source comparison")
+        result["qaBaseline"] = git("rev-parse", qa_base).strip()
+        result["releaseUnchanged"] = compared
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("base", help="RuStore working candidate before the homestead feature")
-    print(json.dumps(verify(parser.parse_args().base), indent=2))
+    parser.add_argument("--qa-base", help="Compare the regular Android profile with the commit used for the release APK")
+    args = parser.parse_args()
+    print(json.dumps(verify(args.base, args.qa_base), indent=2))
