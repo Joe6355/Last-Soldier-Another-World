@@ -126,10 +126,12 @@ public sealed partial class CampHomestead
         int length = (night ? 11 : 13) * rate;
         var pcm = new float[length];
         var random = new System.Random(night ? 380 : 860);
-        float wind = 0;
+        float wind = 0, breeze = 0;
         for (int i = 0; i < length; i++)
         {
-            wind = wind * .978f + ((float)random.NextDouble() - .5f) * .024f;
+            if ((i & 255) == 0)
+                breeze = .0085f + .0025f * Mathf.Sin(i * .00011f) + .0017f * Mathf.Sin(i * .000053f);
+            wind = wind * .983f + ((float)random.NextDouble() - .5f) * breeze;
             pcm[i] = wind * Mathf.Clamp01(Mathf.Min(i, length - i) / 1800f);
         }
         void Note(float start, float duration, float first, float last, float strength)
@@ -139,25 +141,32 @@ public sealed partial class CampHomestead
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / n;
-                phase += Mathf.Lerp(first, last, t) * (Mathf.PI * 2 / rate);
+                float pitch = Mathf.Lerp(first, last, t) * (1 + (night ? .004f : .028f) * Mathf.Sin(15 * t));
+                phase += pitch * (Mathf.PI * 2 / rate);
                 float envelope = Mathf.Sin(t * Mathf.PI);
-                pcm[index + i] += Mathf.Sin(phase) * strength * envelope * envelope;
+                pcm[index + i] += (Mathf.Sin(phase) + .09f * Mathf.Sin(phase * 2)) * strength * envelope * envelope;
             }
         }
         if (night)
         {
             for (int group = 0; group < 6; group++)
-            for (int chirp = 0; chirp < 4; chirp++)
-                Note(.75f + group * 1.73f + chirp * .098f, .062f, 3200, 3480, .071f + .021f * (group % 3));
+            {
+                float start = .39f + group * 1.79f + (float)random.NextDouble() * .65f;
+                float tone = 3020 + random.Next(360);
+                int chirps = random.Next(3, 6);
+                for (int j = 0; j < chirps; j++)
+                    Note(start + j * .091f, .056f, tone, tone + 170,
+                        (.078f - Mathf.Abs(j - 1) * .009f) * (group % 2 == 0 ? 1 : .64f));
+            }
         }
         else
         {
             for (int j = 0; j < 3; j++)
             {
-                float start = 1.1f + 4.18f * j;
-                Note(start, .137f, 1450 + 140 * j, 2270, .20f);
-                Note(start + .179f, .16f, 2240, 1550 + 170 * j, .15f);
-                if (j != 1) Note(start + .38f, .09f, 1350, 2150, .11f);
+                float start = j == 0 ? 1.07f : j == 1 ? 4.44f : 9.88f;
+                Note(start, .111f, 1660 + 140 * j, 2640, j == 1 ? .085f : .15f);
+                Note(start + .137f, .13f, 2400, 1550 + 170 * j, .105f);
+                if (j != 1) Note(start + .35f, .087f, 1500, 2250, .078f);
             }
         }
         var source = world.AddComponent<AudioSource>();

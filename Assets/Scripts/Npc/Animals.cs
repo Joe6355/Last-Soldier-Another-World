@@ -58,6 +58,10 @@ public class Animals : Sounds
             var filter = new ContactFilter2D { useTriggers = false };
             if (Physics2D.CircleCast(start, animal.bounds.extents.y, step.normalized, filter, obstacles, step.magnitude) != 0)
                 continue;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            var camp = CampHomestead.Current;
+            if (camp != null && !camp.ClearGrazingRoute(start, start + step, animal)) continue;
+#endif
             target = start + step;
             return true;
         }

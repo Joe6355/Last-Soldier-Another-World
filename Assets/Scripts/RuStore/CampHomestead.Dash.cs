@@ -219,6 +219,12 @@ public sealed partial class CampHomestead
         AtHome && world != null && bodyCollider != null && OnIsland(start)
             ? StopAtSolid(start, travel, length, true) : length;
 
+    // DeadZone tolerates a small mismatch between the eight-sided red arena
+    // and its stepped artwork. The skill must actually land on a painted cell.
+    bool Dry(Vector2 point) => crimsonDash && crimson != null
+        ? crimson.HasTile(crimson.WorldToCell(point))
+        : island == null || island.OverlapPoint(point);
+
     float Allowed(Vector2 start, float step)
     {
         step = StopAtSolid(start, direction, step, false);
@@ -231,12 +237,14 @@ public sealed partial class CampHomestead
         }
         if (island != null)
         {
+            Vector2 front = direction * Radius;
+            Vector2 side = Vector2.Perpendicular(front);
             int checks = Mathf.CeilToInt(step / .07f);
             for (int i = 1; i <= checks; i++)
             {
                 Vector2 p = start + direction * (step * i / checks);
-                if (island.OverlapPoint(p) || crimsonDash && crimson != null && crimson.HasTile(crimson.WorldToCell(p))) continue;
-                return step * (i - 1) / checks;
+                if (!Dry(p) || !Dry(p + front) || !Dry(p + (front + side) * .707f) ||
+                    !Dry(p + (front - side) * .707f)) return step * (i - 1) / checks;
             }
         }
         return step;
@@ -274,6 +282,7 @@ public sealed partial class CampHomestead
             if (projection < -.001f || projection > length + .001f) continue;
             Vector2 foot = start + direction * projection;
             if ((centre - foot).sqrMagnitude > PickupRadius * PickupRadius) continue;
+            if (!Dry(centre) || !Dry((foot + centre) * .5f)) continue;
             Physics2D.Linecast(foot, centre, allHits, swept);
             bool blocked = false;
             foreach (var hit in swept) if (Wall(hit.collider)) { blocked = true; break; }

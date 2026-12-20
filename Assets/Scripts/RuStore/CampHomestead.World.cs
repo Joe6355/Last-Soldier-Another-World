@@ -194,21 +194,35 @@ public sealed partial class CampHomestead
         rest = 3.8f;
     }
 
-    // The existing roaming livestock have no solid body. If a player saves
-    // a prop under one, nudge it clear once so its next circle cast can start.
+    // The posts of lanterns and trees have small physical bases. Give roaming
+    // livestock extra headroom so they do not graze over the actual artwork.
+    public bool ClearGrazingRoute(Vector2 from, Vector2 to, SpriteRenderer sprite)
+    {
+        if (!AtHome || ground == null || !Hill.Contains(from) || !Hill.Contains(to)) return true;
+        Vector2 step = to - from;
+        float t = Mathf.Clamp01(Vector2.Dot(Door - from, step) / Mathf.Max(.0001f, step.sqrMagnitude));
+        if ((from + step * t - Door).sqrMagnitude < .81f) return false;
+        var extent = sprite.bounds.extents;
+        float radius = Mathf.Max(.25f, Mathf.Max(extent.x, extent.y)) + .08f;
+        return ground.CanRoam(Layout, from, to, radius) &&
+            ground.CanRoam(Layout, from - Vector2.up * .49f, to - Vector2.up * .49f, radius);
+    }
+
+    // If a player saves a prop under an animal, nudge it clear once so its
+    // next circle cast can start. Its old waypoint is invalidated in Animals.
     void ClearPasture()
     {
         foreach (var animal in FindObjectsOfType<Animals>())
         {
             Vector2 start = animal.transform.position;
             if (!Hill.Contains(start) || !animal.TryGetComponent(out SpriteRenderer sprite)) continue;
-            float radius = Mathf.Max(.25f, sprite.bounds.extents.y + .12f);
-            if (ground.CanRoam(Layout, start, start, radius)) continue;
+            if (ClearGrazingRoute(start, start, sprite)) continue;
             for (int i = 0; i < 128; i++)
             {
                 float angle = Mathf.PI * (i % 16) / 8;
                 Vector2 to = start + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (.45f * (1 + i / 16));
-                if (!ground.CanRoam(Layout, to, to, radius) || (to - (Vector2)transform.position).sqrMagnitude < .72f) continue;
+                if (!Hill.Contains(to) || !ClearGrazingRoute(to, to, sprite) ||
+                    (to - (Vector2)transform.position).sqrMagnitude < .72f) continue;
                 animal.transform.position = new Vector3(to.x, to.y, animal.transform.position.z);
                 if (animal.TryGetComponent(out Rigidbody2D body)) body.position = to;
                 break;

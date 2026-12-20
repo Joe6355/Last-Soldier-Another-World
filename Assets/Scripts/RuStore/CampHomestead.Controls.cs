@@ -13,6 +13,7 @@ public sealed partial class CampHomestead
     float noticeEnd;
     CinemachineBrain brain;
     readonly List<Canvas> hidden = new List<Canvas>();
+    readonly List<SpriteRenderer> grazing = new List<SpriteRenderer>();
     CampPiece nearby;
     bool inMarketRange;
     string language;
@@ -158,6 +159,15 @@ public sealed partial class CampHomestead
         }
         AddCurrentVisit(bodyCollider.bounds.center);
         AddCurrentVisit(trader.transform.position);
+        // Hide the uneditable wandering animals while positioning objects.
+        // Their hats are child renderers. Leave owned hens visible and editable.
+        foreach (var animal in FindObjectsOfType<Animals>())
+        foreach (var sprite in animal.GetComponentsInChildren<SpriteRenderer>())
+        {
+            if (sprite.forceRenderingOff) continue;
+            grazing.Add(sprite);
+            sprite.forceRenderingOff = true;
+        }
         editor = new RuStoreMenu.CampEditor(safe, view, Layout, ground, Balance, Render, CommitLayout, RuStoreMenu.Close);
     }
 
@@ -176,6 +186,8 @@ public sealed partial class CampHomestead
         brain = null;
         foreach (var c in hidden) if (c != null) c.enabled = true;
         hidden.Clear();
+        foreach (var sprite in grazing) if (sprite != null) sprite.forceRenderingOff = false;
+        grazing.Clear();
         visits.RemoveRange(fixedVisits, visits.Count - fixedVisits);
         if (world != null)
         {

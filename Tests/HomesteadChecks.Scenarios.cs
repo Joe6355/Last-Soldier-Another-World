@@ -73,6 +73,8 @@ public static partial class HomesteadChecks
             case "acceptance": steps = Cycle(); break;
             case "skills": steps = Learn(); break;
             case "dash": steps = CombatSkill(); break;
+            case "movie": steps = Film(); break;
+            case "ambience": steps = EnvironmentCheck(); break;
             case "week": case "again": steps = Reopen(); break;
             default: steps = SmokeSteps(); break;
         }

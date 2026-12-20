@@ -272,7 +272,8 @@ public static class LocalizationChecks
 #endif
     }
 
-    public static void CaptureView(string filename, int width, int height, Action verify = null)
+    public static void CaptureView(string filename, int width, int height, Action verify = null,
+        Action<Texture2D> receiveFrame = null)
     {
         GameLocalization.RefreshAll();
         var cameras = UnityEngine.Object.FindObjectsOfType<Camera>().Where(camera => camera.enabled).OrderBy(camera => camera.depth).ToArray();
@@ -304,11 +305,17 @@ public static class LocalizationChecks
         RefreshCaptureLayout();
         foreach (var camera in cameras) camera.Render();
         var previous=RenderTexture.active; RenderTexture.active=target;
-        var texture=new Texture2D(width,height,TextureFormat.RGB24,false);
+        var texture=new Texture2D(width,height,receiveFrame == null ? TextureFormat.RGB24 : TextureFormat.RGBA32,false);
         texture.ReadPixels(new Rect(0,0,width,height),0,0); texture.Apply();
-        File.WriteAllBytes(filename,texture.EncodeToPNG()); RenderTexture.active=previous;
+        RenderTexture.active=previous;
         Exception failure = null;
-        try { verify?.Invoke(); } catch (Exception error) { failure = error; }
+        try
+        {
+            if (filename != null) File.WriteAllBytes(filename, texture.EncodeToPNG());
+            receiveFrame?.Invoke(texture);
+            verify?.Invoke();
+        }
+        catch (Exception error) { failure = error; }
         for (int i=0;i<cameras.Length;i++) cameras[i].targetTexture=targets[i];
         for (int i=0;i<canvases.Length;i++)
         {

@@ -206,7 +206,7 @@ public static partial class HomesteadChecks
         var redZone = WaveSpawner.FindArena(true);
         var tiles = redZone.transform.root.GetComponentsInChildren<UnityEngine.Tilemaps.Tilemap>()
             .Single(t => t.name == "CrimsonGround");
-        bool Land(Vector2 p) => redZone.ContainsArenaPoint(p) || tiles.HasTile(tiles.WorldToCell(p));
+        bool Land(Vector2 p) => tiles.HasTile(tiles.WorldToCell(p));
         foreach (Vector2 outward in new[] { Vector2.up, new Vector2(1, 1).normalized })
         {
             Vector2 shore = redZone.GetComponent<Collider2D>().bounds.center;
@@ -222,6 +222,7 @@ public static partial class HomesteadChecks
             yield return 10;
             float length = Vector2.Distance(pos, hero.transform.position);
             Expect(hero.hp == hp && WaveSpawner.ActiveArena == redZone && Land(hero.transform.position)
+                && Land((Vector2)hero.transform.position + outward * .32f)
                 && length > .55f && length < 1.62f,
                 "Red shore " + pos + " to " + hero.transform.position + " hp=" + hero.hp + " of " + hp);
             Shot(outward == Vector2.up ? "dash-red" : "dash-diagonal");
