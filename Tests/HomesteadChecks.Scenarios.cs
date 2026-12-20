@@ -79,6 +79,9 @@ public static partial class HomesteadChecks
             case "traversal": steps = FieldTrip(); break;
             case "ambience": steps = EnvironmentCheck(); break;
             case "week": case "again": steps = Reopen(); break;
+#if LAST_SOLDIER_RUSTORE_QA
+            case "admin": case "admin-again": steps = CheckAdmin(); break;
+#endif
             default: steps = SmokeSteps(); break;
         }
     }

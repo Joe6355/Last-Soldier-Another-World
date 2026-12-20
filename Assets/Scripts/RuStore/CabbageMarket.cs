@@ -242,6 +242,31 @@ public sealed class CabbageMarket
 
     public static int SkillCost(int level) => level == 1 ? 3 : level == 2 ? 6 : 0;
 
+#if LAST_SOLDIER_RUSTORE_QA
+    internal bool QaSupply(int amount, bool seeds)
+    {
+        if (amount <= 0 || amount > int.MaxValue - (seeds ? Seeds : Fresh)) return false;
+        if (seeds) Seeds += amount;
+        else AddFresh(amount);
+        Revision++;
+        return true;
+    }
+
+    // Only the QA camp can be rebased. Preserve relative ages and the price seed.
+    // Advance has already discarded expired batches, which stay discarded.
+    internal void QaReturnToClock(long utc)
+    {
+        foreach (var batch in Batches) batch.ExpiresUtc += utc - Now;
+        Now = utc;
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(utc), marketZone);
+        ZoneOffsetMinutes = (int)local.Offset.TotalMinutes;
+        ResetUtc = NextMidnight(local.Date);
+        OpenDay(local.Date);
+        History.Clear();
+        Revision++;
+    }
+#endif
+
     // amount is the requested target level for training. Capture revision when showing the offer.
     // Return null on success; no error path changes the wallet, stock, skill or revision.
     public string Apply(Action action, int amount, int balance, long revision, out int delta)

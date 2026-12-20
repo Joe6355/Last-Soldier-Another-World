@@ -47,11 +47,21 @@ public static partial class HomesteadChecks
         PlayerSettings.companyName = "LastSoldierCampQA";
         var profile = Path.Combine(Root, "log/week-profile.txt");
         bool restore = mode == "week" || mode == "again";
+#if LAST_SOLDIER_RUSTORE_QA
+        if (mode == "admin" || mode == "admin-again")
+        {
+            profile = Path.Combine(Root, "log/admin-profile.txt");
+            restore = mode == "admin-again";
+        }
+#endif
         string name = restore ? File.ReadAllText(profile) : "Disposable" + Guid.NewGuid().ToString("N");
         if (!name.StartsWith("Disposable") || !Guid.TryParseExact(name.Substring(10), "N", out _))
             throw new InvalidOperationException("Invalid disposable profile");
         PlayerSettings.productName = name;
         if (mode == "skills") File.WriteAllText(profile, name);
+#if LAST_SOLDIER_RUSTORE_QA
+        if (mode == "admin") File.WriteAllText(profile, name);
+#endif
         var info = YG2.infoYG;
         info.Authorization.authorized = false;
         info.Simulation.pauseOnFocusGame = false;
@@ -142,6 +152,9 @@ public static partial class HomesteadChecks
         YG2.envir.isMobile = true;
         RuStoreMenu.SetInterfaceScale(1f);
         bool restore = Task == "week" || Task == "again";
+#if LAST_SOLDIER_RUSTORE_QA
+        restore |= Task == "admin-again";
+#endif
         if (!restore)
         {
             Prefs.SetFloat("PlayerHP", 100);

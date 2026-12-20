@@ -16,9 +16,17 @@ public sealed partial class CampHomestead : MonoBehaviour
         public CabbageMarket market;
         public bool shownSeeds;
         public float dashWait;
+#if LAST_SOLDIER_RUSTORE_QA
+        public long qaOffset;
+        public int qaLight; // Zero follows the running clock. Other values are minutes + 1.
+#endif
     }
 
+#if LAST_SOLDIER_RUSTORE_QA
+    const string Key = "RuStore.Homestead.QA.v1";
+#else
     const string Key = "RuStore.Homestead.v1";
+#endif
     public static CampHomestead Current { get; private set; }
     public static string L(string ru, string en) => GameLocalization.Language == "en" ? en : ru;
     public CabbageMarket Market => data?.market;
@@ -51,7 +59,12 @@ public sealed partial class CampHomestead : MonoBehaviour
     public static bool BlockRouteForTests;
 #endif
 
+#if LAST_SOLDIER_RUSTORE_QA
+    DateTimeOffset Utc() => QaWallClock().AddSeconds(data?.qaOffset ?? 0);
+    static DateTimeOffset QaWallClock()
+#else
     static DateTimeOffset Utc()
+#endif
     {
 #if UNITY_EDITOR
         if (TestClock != null) return TestClock();
@@ -80,6 +93,11 @@ public sealed partial class CampHomestead : MonoBehaviour
         if (touch == null || view == null) return;
         zone = LocalZone();
         string raw = Prefs.GetString(Key, "");
+#if LAST_SOLDIER_RUSTORE_QA
+        // Start with a copy. Simulated dates must never move the ordinary camp's
+        // high-water mark forward, even on an in-place change back to release.
+        if (string.IsNullOrEmpty(raw)) raw = Prefs.GetString("RuStore.Homestead.v1", "");
+#endif
         if (string.IsNullOrEmpty(raw))
             data = new Record { layout = Starter(), market = new CabbageMarket() };
         else
@@ -134,6 +152,9 @@ public sealed partial class CampHomestead : MonoBehaviour
         if (resumed) zone = LocalZone();
         DateTimeOffset now = Utc();
         hour = (float)TimeZoneInfo.ConvertTime(now, zone).TimeOfDay.TotalHours;
+#if LAST_SOLDIER_RUSTORE_QA
+        if (data.qaLight > 0) hour = (data.qaLight - 1) / 60f;
+#endif
         bool changed = Market.Advance(now.ToUnixTimeSeconds(), zone);
         if (changed || resumed && Market.Now > lastSaved) Save();
         if (!AtHome) return;
