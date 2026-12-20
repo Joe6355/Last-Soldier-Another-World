@@ -58,7 +58,8 @@ public static partial class HomesteadChecks
         Talk("Грядка");
         Tap("HarvestAll");
         Tap("BedClose");
-        Warp(home.TraderForTests + Vector2.down);
+        // Stand on the path so the merchant, lamp and soldier are visible separately.
+        Warp(home.TraderForTests + new Vector2(.96f, -.32f));
         yield return 8;
         Talk("Биржа");
         Expect(market.Fresh == 3 && market.Seeds == 0, "First harvest pays for exactly one first level");

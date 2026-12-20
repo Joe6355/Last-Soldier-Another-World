@@ -26,6 +26,9 @@ public static partial class HomesteadChecks
         var targets = new List<MonoBehaviour>();
         var seen = new HashSet<int>();
         var guard = Member<TouchControl>(touch, "shield");
+        var stick = Member<TouchControl>(touch, "movement");
+        Vector2 centre = arena.GetComponent<Collider2D>().bounds.center;
+        stick.OnPointerDown(Pointer(stick, 6, Vector2.zero));
         int wave = 0, potions = hero.PotionCount;
         float began = Time.time;
         try
@@ -44,7 +47,10 @@ public static partial class HomesteadChecks
                     guard.OnPointerDown(Pointer(guard, 4, Vector2.zero));
                     guard.OnPointerUp(Pointer(guard, 4, Vector2.zero));
                 }
-                if (hero.hp <= hero.maxHp - 12) hero.UseHealingPotion();
+                float phase = (Time.time - began) * .65f;
+                Vector2 aim = centre + new Vector2(Mathf.Cos(phase), Mathf.Sin(phase)) * 4f;
+                stick.OnDrag(Pointer(stick, 6, (aim - (Vector2)hero.transform.position).normalized * 90));
+                if (hero.hp <= hero.maxHp - hero.PotionHealAmount) hero.UseHealingPotion();
                 if (arena.CurrentWaveNumber != wave)
                 {
                     Expect(arena.CurrentWaveNumber == wave + 1 && Key("Arrange") == null && Key("LastDash") == null &&
@@ -77,7 +83,12 @@ public static partial class HomesteadChecks
                 yield return 1;
             }
         }
-        finally { Time.timeScale = 1; Time.captureFramerate = 0; }
+        finally
+        {
+            stick.OnPointerUp(Pointer(stick, 6, Vector2.zero));
+            Time.timeScale = 1;
+            Time.captureFramerate = 0;
+        }
         yield return 6;
         Expect(wave == WaveSpawner.NormalWaveLimit && stats.completedWaves == completed + wave &&
             market.Revision == revision && !home.HasDialog, "Victory and counter after " + wave + " waves. Spawned targets " +

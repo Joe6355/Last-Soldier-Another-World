@@ -99,10 +99,13 @@ public sealed class CampLayout
         if (a.kind == CampKind.Path && Rail(b.kind) || b.kind == CampKind.Path && Rail(a.kind))
         {
             var rail = a.kind == CampKind.Path ? b : a;
-            // A path at a corner gate meets the perpendicular return rail
-            // on its edge. The 9 cm post overhang isn't a road crossing.
-            if (Mathf.Abs((rail.turn & 1) == 0 ? delta.y : delta.x) >= .499f) return false;
-            return rail.kind != CampKind.Gate || delta.sqrMagnitude > .0001f;
+            // Only the inner 20/24 pixels of a trail are painted. Don't reject
+            // a road because its transparent fringe grazes an end or a corner.
+            float along = Mathf.Abs((rail.turn & 1) == 0 ? delta.x : delta.y);
+            float across = Mathf.Abs((rail.turn & 1) == 0 ? delta.y : delta.x);
+            const float margin = 2f / 24f;
+            if (across >= .5f - margin || along >= 1f - margin) return false;
+            return rail.kind != CampKind.Gate || along > margin || across > margin;
         }
         return true;
     }
@@ -624,6 +627,7 @@ public sealed class CampDraft
                 point = end - new Vector2(Mathf.Round(d.x), Mathf.Round(d.y));
                 to = end;
             }
+            else if (!path) point = AlignPostToRoad(point);
         }
         var span = to - point;
         bool vertical = Mathf.Abs(span.y) > Mathf.Abs(span.x);
@@ -649,6 +653,26 @@ public sealed class CampDraft
                     && (path || (old.turn & 1) == turn) && (old.pos - pos).sqrMagnitude < .0001f) return;
             preview.Add(new CampPiece { kind = kind, pos = pos, turn = turn });
         }
+    }
+
+    // A new fence stroke can start a few screen pixels off the nearby
+    // trail's spacing. Align only a loose endpoint, never an existing pen.
+    Vector2 AlignPostToRoad(Vector2 point)
+    {
+        var best = point;
+        float radius = .24f * .24f;
+        foreach (var p in Underneath.pieces)
+        {
+            if (p.kind != CampKind.Path || (point - p.pos).sqrMagnitude > 36) continue;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                // A gate centred over a road has a post half a metre to either side.
+                Vector2 origin = p.pos + CampLayout.End(axis);
+                Vector2 d = point - origin;
+                Consider(point, origin + new Vector2(Mathf.Round(d.x), Mathf.Round(d.y)), ref best, ref radius);
+            }
+        }
+        return best;
     }
 
     Vector2 SnapPath(Vector2 pos, out bool matched)

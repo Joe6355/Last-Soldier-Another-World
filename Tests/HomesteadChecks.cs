@@ -150,7 +150,7 @@ public static partial class HomesteadChecks
             Prefs.SetInt("GuidedTutorial.v1.Done", 1);
             Prefs.SetInt("GuidedTutorial.v1.ArenaDone", 1);
             Prefs.SetInt("Coins", 2040);
-            if (Task == "arena") Prefs.SetInt("potionCount", 120);
+            if (Task == "arena") Prefs.SetInt("potionCount", 600);
             Prefs.SetInt("Winter2027.Weather", 1);
             Prefs.SetString("ArrowCounts", "30,17,30,5");
             GameProgress.SaveNow();

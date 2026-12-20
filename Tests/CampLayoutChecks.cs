@@ -141,6 +141,29 @@ public static class CampLayoutChecks
             && draft.Apply() && draft.Plan.Count(CampKind.Path) == 1, "place a gate over path without erasing it");
     }
 
+    static void TouchJoins()
+    {
+        // One metre is about 40 px at the opening Android editor zoom.
+        // Both ends can look coincident while independently placed by finger.
+        var road = new Vector2(2, -2);
+        var gate = new Vector2(0, -2);
+        foreach (var drift in new[] { new Vector2(.01f, -.024f), new Vector2(-.09f, .14f) })
+        {
+            var draft = new CampDraft(new CampLayout(), Plain(), 500);
+            Check(draft.Preview(CampKind.Path, road, road) && draft.Apply(), "road for touch join");
+            var post = new Vector2(-3, -.5f) + drift;
+            Check(draft.Preview(CampKind.Fence, post, new Vector2(.03f, -2.52f)) && draft.Apply(), "drag corner by finger");
+            var end = draft.Plan.pieces[draft.Plan.pieces.Count - 1].pos;
+            Check(draft.Preview(CampKind.Gate, end, end) && draft.Replacing && draft.Apply(), "gate at dragged corner");
+            Check(draft.Preview(CampKind.Path, road, gate) && draft.preview.Count == 2, "join path to gate from road");
+            Check(draft.Preview(CampKind.Path, gate, road) && draft.preview.Count == 2 && draft.Apply(),
+                "same join from gate to road");
+            Check(draft.Plan.Count(CampKind.Path) == 3 && draft.Cost == 0, "two added tiles, no extra cost");
+            Check(!draft.Preview(CampKind.Path, road + Vector2.up, gate + Vector2.up),
+                "adjoining fence still rejects road");
+        }
+    }
+
     static void Routes()
     {
         var ground = Plain();
@@ -222,6 +245,7 @@ public static class CampLayoutChecks
         Inventory();
         Beds();
         Lines();
+        TouchJoins();
         Routes();
         Pen();
         return "CampLayout PASS (" + assertions + " checks): placement, gates, routes, pen, inventory, undo, crops.";

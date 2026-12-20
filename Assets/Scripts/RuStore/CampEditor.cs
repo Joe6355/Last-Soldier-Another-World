@@ -250,6 +250,8 @@ public sealed partial class RuStoreMenu
             if (!valid) Hint(draft.Error, denied);
             else if (moving != null && moving.HasCrop) Hint(L("При переносе посев сохранится. Убрать грядку можно после сбора.",
                 "Moving keeps the crops. Harvest the bed before removing it."), Paper);
+            else if (draft.Replacing && delta < 0) Hint(L("При замене сумма к оплате уменьшится на ", "Replacing this lowers the bill by ") +
+                (-delta) + L(" монет.", " coins."), Paper);
             else if (draft.Replacing) Hint(L("Старый участок вернётся в запас. Нажмите «Заменить».",
                 "The old section goes back into stock. Tap Replace."), Paper);
             else if (hasPoint) Hint(L("Передвиньте пальцем или подтвердите. Для обзора используйте два пальца.",
