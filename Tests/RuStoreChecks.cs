@@ -30,7 +30,7 @@ public static class RuStoreChecks
     static GameMonetization monetization;
     static RewardedAd ad;
     static object client;
-    static bool resultCompleted;
+    static bool resultCompleted, siegeMarkerChecked;
     static int editorUpdateWarnings, editorAutoResumes;
     static double nextHeartbeat;
     static GameMonetization.CoinsRewardResult result;
@@ -46,10 +46,12 @@ public static class RuStoreChecks
     public static void Run() => Run(false);
     public static void RunHudProfile() => Run(true);
     public static void RunGameplayChecks() => Run(false, true);
+    public static void RunCrossbowChecks() => Run(false, sorties: true, crossbow: true);
     public static void RunSortieChecks() => Run(false, sorties: true);
     public static void RunWinterChecks() => Run(false, sorties: true, winter: true);
-    private static void Run(bool hudProfile, bool gameplayOnly = false, bool sorties = false, bool winter = false)
+    private static void Run(bool hudProfile, bool gameplayOnly = false, bool sorties = false, bool winter = false, bool crossbow = false)
     {
+        SessionState.SetBool(Flag + ".crossbow", crossbow);
         SessionState.SetBool(Flag + ".winter", winter);
         SessionState.SetBool(Flag + ".hudProfile", hudProfile);
         SessionState.SetBool(Flag + ".gameplayOnly", gameplayOnly);
@@ -103,6 +105,7 @@ public static class RuStoreChecks
         try
         {
             if (phase >= 80) { CheckWinter(); return; }
+            if (phase >= 20 && SessionState.GetBool(Flag + ".crossbow", false)) { CheckCrossbow(); return; }
             if (phase >= 20) { CheckSorties(); return; }
             switch (phase)
             {
@@ -121,6 +124,12 @@ public static class RuStoreChecks
                         RedefineYG.PlayerPrefs.DeleteKey("Achievement.WeeklyWins");
                         RedefineYG.PlayerPrefs.DeleteKey("Achievement.Claims1");
                         RedefineYG.PlayerPrefs.DeleteKey("GarrisonWeekly.BestMs");
+                        if (SessionState.GetBool(Flag + ".crossbow", false))
+                        {
+                            RedefineYG.PlayerPrefs.SetInt("Winter2027.Items", 1 << (int)WinterFestival.Item.Scout);
+                            RedefineYG.PlayerPrefs.SetInt("Winter2027.Skin", 1);
+                            RedefineYG.PlayerPrefs.SetInt("Winter2027.Weather", 1);
+                        }
                         GameProgress.SaveNow();
                     }
                     if (SessionState.GetBool(Flag + ".hudProfile", false) || SessionState.GetBool(Flag + ".gameplayOnly", false)
@@ -195,12 +204,17 @@ public static class RuStoreChecks
                         player.TeleportPlayerHome();
                         coins = player.totalCoins;
                         StartSortieFromMenu(WaveSpawner.Sortie.Breach);
+                        if (SessionState.GetBool(Flag + ".crossbow", false))
+                            Set(WaveSpawner.ActiveArena, "nextReinforcement", Time.time + 30);
                         phase = 20; frame = Time.frameCount + 8; break;
                     }
                     if (SessionState.GetBool(Flag + ".gameplayOnly", false))
                     {
                         foreach (var guide in UnityEngine.Object.FindObjectsOfType<TipsManager>()) guide.SkipGuide();
-                        ui.StartGame(); CheckGameplayChanges(gameplayControls);
+                        ui.StartGame();
+                        // Tutorial replay requires camp, even after an interrupted combat test.
+                        if (WaveSpawner.ActiveArena != null) player.TeleportPlayerHome();
+                        CheckGameplayChanges(gameplayControls);
                         Finish(true, "Mob drops, HUD refresh, separate scales, merchant layouts and HUD microbenchmark passed"); break;
                     }
                     if (SessionState.GetBool(Flag + ".hudProfile", false))
@@ -404,6 +418,113 @@ public static class RuStoreChecks
         }
     }
 
+    static void CheckObjective(WaveSpawner arena, Transform destination, string hint)
+    {
+        Call(arena, "LateUpdate");
+        var marker = Get<Image>(arena, "sortiePointer");
+        Check(Get<TMP_Text>(arena, "sortieHint").text == GameLocalization.Text(hint), "Immediate objective: " + hint);
+        if (destination == null)
+        {
+            Check(!marker.enabled, "No arrow covering combat inside the fire circle");
+            return;
+        }
+        var toward = (Vector2)Camera.main.WorldToScreenPoint(destination.position) - ScreenPoint(marker.rectTransform, Vector2.zero);
+        Check(marker.enabled && !marker.raycastTarget && marker.GetComponent<Outline>() != null
+            && marker.rectTransform.rect.width >= 84 && Get<Transform>(arena, "pointedObjective") == destination
+            && Vector2.Dot(marker.rectTransform.right, toward.normalized) > .98f, "Arrow points to " + destination.name);
+    }
+
+    static void CheckObjectiveLayout(WaveSpawner arena, string id)
+    {
+        Directory.CreateDirectory("Builds/RuStoreValidation/Previews");
+        var camera = Camera.main;
+        var before = camera.transform.position;
+        var text = Get<TMP_Text>(arena, "sortieHint");
+        string languageBefore = GameLocalization.Selection;
+        try
+        {
+            camera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y, before.z);
+            foreach (var language in new[] { "ru", "en" })
+            {
+                GameLocalization.SetSelection(language);
+                Call(arena, "RefreshSortieHud");
+                foreach (var size in new[] { new Vector2Int(854, 393), new Vector2Int(1024, 768) })
+                {
+                    string path = $"Builds/RuStoreValidation/Previews/objective-{id}-{language}-{size.x}.png";
+                    LocalizationChecks.CaptureView(Path.GetFullPath(path), size.x, size.y, () =>
+                    {
+                        text.ForceMeshUpdate();
+                        Check(text.textInfo.lineCount == 1 && !text.isTextOverflowing && text.fontSize >= 23f
+                            && (language != "en" || !text.text.Any(c => c >= 'А' && c <= 'я')),
+                            $"Readable {id} {language} {size} at {text.fontSize}: {text.text}");
+                        var marker = Get<Image>(arena, "sortiePointer");
+                        if (!marker.enabled) return;
+                        var center = ScreenPoint(marker.rectTransform, Vector2.zero);
+                        var soldier = (Vector2)camera.WorldToScreenPoint(player.transform.position);
+                        Check(center.x >= size.x * .25f && center.x <= size.x * .75f && center.y >= size.y * .34f
+                            && center.y <= size.y * .72f && Vector2.Distance(center, soldier) > size.y * .055f,
+                            $"Arrow clears the controls and soldier at {size}: {center} / {soldier}");
+                    });
+                }
+            }
+        }
+        finally
+        {
+            camera.transform.position = before;
+            GameLocalization.SetSelection(languageBefore);
+            Call(arena, "RefreshSortieHud");
+            Call(arena, "LateUpdate");
+        }
+    }
+
+    static void CheckLastEnemy(WaveSpawner arena, bool siege)
+    {
+        var enemies = Get<List<GameObject>>(arena, "activeEnemies");
+        var enemy = enemies.First(e => e != null && e.activeInHierarchy);
+        var position = enemy.transform.position;
+        var camera = Camera.main;
+        float depth = camera.WorldToScreenPoint(position).z;
+        string counter = siege ? "siegeRemaining" : "enemiesSpawnedInWave";
+        int saved = Get<int>(arena, counter);
+        bool Visible()
+        {
+            Call(arena, "LateUpdate");
+            var arrow = Get<Image>(arena, "sortiePointer");
+            return arrow != null && arrow.enabled;
+        }
+        try
+        {
+            Set(arena, "activeEnemies", new List<GameObject> { enemy });
+            enemy.transform.position = camera.ViewportToWorldPoint(new Vector3(-1f, .5f, depth));
+            Set(arena, counter, siege ? 1 : arena.EffectiveEnemyLimit - 1);
+            Check(!Visible(), "No premature last-enemy marker between spawns");
+            Set(arena, counter, siege ? 0 : arena.EffectiveEnemyLimit);
+            Check(Visible(), "Last enemy outside view marked, siege=" + siege);
+            var marker = Get<Image>(arena, "sortiePointer");
+            Check(marker.rectTransform.right.x < -.98f && !marker.raycastTarget, "Last enemy indicated on the left");
+            if (!siege)
+            {
+                string path = Path.GetFullPath("Builds/RuStoreValidation/Previews/objective-last-enemy-854.png");
+                LocalizationChecks.CaptureView(path, 854, 393, () =>
+                {
+                    var hud = Get<RectTransform>(UnityEngine.Object.FindObjectOfType<MobileControls>(), "combatStatus");
+                    var center = ScreenPoint(marker.rectTransform, Vector2.zero);
+                    Check(marker.enabled && center.x - marker.rectTransform.rect.width * marker.canvas.scaleFactor * .5f
+                        > ScreenBounds(hud).xMax, "Last enemy arrow clears the health bars on narrow phones");
+                });
+            }
+            enemy.transform.position = camera.ViewportToWorldPoint(new Vector3(.3f, .4f, depth));
+            Check(!Visible(), "Arrow disappears as soon as the last enemy is on screen");
+        }
+        finally
+        {
+            enemy.transform.position = position;
+            Set(arena, counter, saved);
+            Set(arena, "activeEnemies", enemies);
+            Call(arena, "LateUpdate");
+        }
+    }
+
     static void CheckSortieResultLayout(WaveSpawner arena, string russian, string english)
     {
         var text = Get<TMP_Text>(arena, "sortieHint");
@@ -584,6 +705,10 @@ public static class RuStoreChecks
     static void CheckShore()
     {
         var zones = UnityEngine.Object.FindObjectsOfType<DeadZone>().Where(z => Get<WaveSpawner>(z,"arenaOwner") == null).ToArray();
+        var barriers = zones.Select(z => z.GetComponent<BoxCollider2D>()).Where(b => b != null).ToArray();
+        Check(barriers.Length == 8 && barriers.All(b => b.enabled && !b.isTrigger && b.attachedRigidbody != null
+            && b.attachedRigidbody.simulated && b.attachedRigidbody.bodyType == RigidbodyType2D.Static),
+            "All eight immovable shore barriers are solid, simulated and static");
         var water = zones.Single(z => z.GetComponent<Tilemap>() != null);
         var map = GameObject.Find("Barear (1)").GetComponent<Tilemap>();
         var deep = water.GetComponent<Tilemap>();
@@ -608,18 +733,47 @@ public static class RuStoreChecks
         foreach (var zone in zones.Where(z => z.CompareTag("Poison")))
             poison.Invoke(player, new object[] {zone.GetComponent<Collider2D>()});
         Check(player.hp == originalHp, "Water boxes never apply poison");
-        foreach (var cell in map.cellBounds.allPositionsWithin)
+        // Test the playable shore, not the out-of-bounds boxes behind the solid camp walls.
+        var originalMode = Physics2D.simulationMode;
+        float originalRotation = body.rotation;
+        var oldVelocity = body.velocity;
+        var shore = map.GetComponent<Collider2D>();
+        var solid = player.GetComponents<Collider2D>().First(c => !c.isTrigger);
+        int pickupOnly = 0;
+        try
         {
-            if (cell.x < 70 || cell.x > 112 || cell.y < -3 || cell.y > 27 || !map.HasTile(cell)) continue;
-            foreach (var step in new[] { Vector3Int.up, Vector3Int.down, Vector3Int.left, Vector3Int.right })
+            Physics2D.simulationMode = SimulationMode2D.Script;
+            foreach (var cell in map.cellBounds.allPositionsWithin)
             {
-                if (!land.HasTile(cell + step) || map.HasTile(cell + step)) continue;
-                Place(map.GetCellCenterWorld(cell) + (Vector3)step * .56f);
-                foreach (var zone in zones) Contact(zone);
-                tested++;
+                if (cell.x < 70 || cell.x > 112 || cell.y < -3 || cell.y > 27 || !map.HasTile(cell)) continue;
+                foreach (var step in new[] { Vector3Int.up, Vector3Int.down, Vector3Int.left, Vector3Int.right })
+                {
+                    if (!land.HasTile(cell + step) || map.HasTile(cell + step)) continue;
+                    var center = map.GetCellCenterWorld(cell);
+                    Place(center + (Vector3)step * .56f);
+                    foreach (var zone in zones) Contact(zone);
+                    tested++;
+
+                    // The pickup box extends further than the body toward the water.
+                    body.velocity = Vector2.zero;
+                    body.rotation = Vector2.SignedAngle(Vector2.up, (Vector3)step);
+                    Place(center + (Vector3)step * .80f);
+                    Physics2D.Simulate(.02f);
+                    Physics2D.Simulate(.02f);
+                    if (trigger.IsTouching(shore) && !solid.IsTouching(shore)) pickupOnly++;
+                    Check(player.hp == originalHp, "Dry player took no damage at " + cell + " towards " + step);
+                }
             }
         }
-        Check(tested > 60 && player.hp == originalHp, "Dry shoreline contacts " + tested + " HP " + player.hp);
+        finally
+        {
+            Physics2D.simulationMode = originalMode;
+            body.rotation = originalRotation;
+            body.velocity = oldVelocity;
+            Place(start);
+        }
+        Check(tested > 60 && pickupOnly > 60 && player.hp == originalHp,
+            $"Dry shoreline contacts {tested}, pickup only {pickupOnly}, HP {player.hp}");
         Vector3? submerged = null;
         foreach (var c in deep.cellBounds.allPositionsWithin)
         {
@@ -748,18 +902,32 @@ public static class RuStoreChecks
                 foreach(var t in targets)
                 {
                     Move(t); Call(arena,"UpdateSortie");
+                    CheckObjective(arena, Get<Transform>(arena, "sortiePost"), "Отнеси подарок под ёлку");
                     Move(Get<Transform>(arena,"sortiePost")); Call(arena,"UpdateSortie");
                 }
                 Check(arena.IsArenaCleared && WinterFestival.Toys==1,"Gifts clear");
                 LaunchJob(WaveSpawner.Sortie.Embers); Next();break;
             case 82:
+                CheckObjective(arena, targets[0], "Войди в круг у первого костра");
                 player.transform.position = targets[0].position + new Vector3(-1,-1,0);
+                Set(arena, "signalTime", 7f);
+                Call(arena, "UpdateSortie");
+                CheckObjective(arena, null, "Защити первый костёр");
                 Focus("embers", targets[0].position);
+                var zone = Get<LineRenderer>(arena, "fireZone");
                 foreach(var fire in targets)
                 {
                     Move(fire); Set(arena,"signalTime",15f); Call(arena,"UpdateSortie");
+                    if (fire == targets[0])
+                    {
+                        CheckObjective(arena, targets[1], "Войди в круг у второго костра");
+                        Check(zone.transform.parent == targets[1] && !Get<LineRenderer>(arena, "fireProgress").enabled
+                            && Get<float>(arena, "signalTime") == 0f, "Only the second fire has the reset marker");
+                        CheckObjectiveLayout(arena, "second-fire");
+                    }
                 }
                 Check(arena.IsArenaCleared && WinterFestival.Toys==2,"Both fires clear");
+                Check(!zone.gameObject.activeInHierarchy, "No remaining fire zone on victory");
                 LaunchJob(WaveSpawner.Sortie.Ice);Next();break;
             case 83:
                 Check(targets.Count==4,"Four ice crystals");
@@ -772,9 +940,17 @@ public static class RuStoreChecks
                 foreach (var field in new[]{arena, WaveSpawner.FindArena(true)})
                     Check(Get<List<WaveConfig>>(field, "waves").All(w => w.breakDuration == 10f),
                         "10 seconds between waves, crimson=" + field.IsCrimson);
+                siegeMarkerChecked = false;
                 LaunchJob(WaveSpawner.Sortie.Siege); Next();break;
             case 85:
                 var active = Get<List<GameObject>>(arena,"activeEnemies");
+                if (!siegeMarkerChecked)
+                {
+                    // Exercise both spawn counts with a live enemy before fast-forwarding the waves.
+                    if (!active.Any(e => e != null && e.activeInHierarchy)) return;
+                    CheckLastEnemy(arena, true);
+                    siegeMarkerChecked = true;
+                }
                 if (Get<FrostGiant>(arena,"siegeBoss")==null)
                 {
                     if (Get<bool>(arena, "siegeBreak"))
@@ -789,6 +965,9 @@ public static class RuStoreChecks
                     return;
                 }
                 var giant = Get<FrostGiant>(arena,"siegeBoss");
+                Call(arena, "LateUpdate");
+                var giantPointer = Get<Image>(arena, "sortiePointer");
+                Check(giantPointer == null || !giantPointer.enabled, "No last-enemy marker during the giant fight");
                 Check(Get<int>(arena,"siegeWave")==15 && ArrowDef.FindEnemy(giant)==giant,"Wave 15 target");
                 Check(arena.TutorialHud.anchorMin.y < .4f, "Giant health moves to bottom");
                 CheckAttack(giant, 1, 1.05f, 4);
@@ -998,9 +1177,9 @@ public static class RuStoreChecks
             case 21:
                 if (crystals.Length != 2) return;
                 Check(WaveSpawner.ClearedSorties == 0, "A physical arrow breaks a crystal without granting the stage reward");
-                var retargeted = Get<Transform>(arena, "pointedCrystal");
+                var retargeted = Get<Transform>(arena, "pointedObjective");
                 Check(retargeted != null && crystals.Any(crystal => crystal.transform == retargeted)
-                    && Get<float>(arena, "crystalArrowPulseUntil") > 0f, "Destroying the first crystal immediately highlights a remaining crystal without waiting for the HUD timer");
+                    && Get<float>(arena, "objectivePulseUntil") > 0f, "Destroying the first crystal immediately highlights a remaining crystal without waiting for the HUD timer");
                 var pointer = Get<Image>(arena, "sortiePointer");
                 var position = ScreenPoint(pointer.rectTransform, Vector2.zero);
                 var safe = Screen.safeArea;
@@ -1044,13 +1223,20 @@ public static class RuStoreChecks
                 CheckSortieLayout(arena, boxes.Append(post).ToArray());
                 foreach (var box in boxes)
                 {
+                    MoveHero(box.position + Vector3.up * 1.4f);
+                    Call(arena, "UpdateSortie");
+                    CheckObjective(arena, box, "Подбери ящик с припасами");
+                    if (box == boxes[0]) CheckObjectiveLayout(arena, "crate");
                     MoveHero(box.position + Vector3.up * 1.1f); Call(arena, "UpdateSortie");
                     Check(!box.gameObject.activeSelf && Get<bool>(arena, "carrying"), "Only one crate is carried");
+                    CheckObjective(arena, post, "Отнеси ящик к знамени");
+                    if (box == boxes[0]) CheckObjectiveLayout(arena, "return");
                     MoveHero(post.position + Vector3.down * 1.1f); Call(arena, "UpdateSortie");
                 }
                 Check(WaveSpawner.ClearedSorties == 2 && player.totalCoins == coins + 250, "Both deliveries are required for Convoy");
                 Check(Get<TMP_Text>(arena, "sortieHint").text == "+150 монет\nОткрыта вылазка «Последний огонь»",
                     "Convoy shows its actual reward and the newly unlocked sortie");
+                CheckObjective(arena, arena.TutorialExit, "+150 монет\nОткрыта вылазка «Последний огонь»");
                 player.TeleportPlayerHome();
                 StartSortieFromMenu(WaveSpawner.Sortie.Beacon);
                 var beacon = Get<Transform>(arena, "sortiePost");
@@ -1061,10 +1247,31 @@ public static class RuStoreChecks
                 var fire = Get<Transform>(arena, "sortiePost");
                 var enemies = Get<List<GameObject>>(arena, "activeEnemies");
                 if (enemies.Count == 0) return;
-                MoveHero(fire.position + Vector3.left * 3.5f);
-                enemies[0].transform.position = fire.position;
+                foreach (var enemy in enemies) enemy.transform.position = fire.position + Vector3.right * 9;
+                MoveHero(fire.position + Vector3.left * 4.01f);
+                Set(arena, "signalTime", 10f);
+                Set(arena, "nextHint", 0f); // Render the injected ten seconds on this update.
+                Call(arena, "UpdateSortie");
+                CheckObjective(arena, fire, "Войди в круг у костра");
+                var zone = Get<LineRenderer>(arena, "fireZone");
+                var arc = Get<LineRenderer>(arena, "fireProgress");
+                Check(zone.enabled && zone.positionCount > 2 && arc.enabled && arc.positionCount > 2,
+                    $"Fire circle and partial progress visible: {zone.positionCount} / {arc.positionCount} vertices");
+                float radius = Vector2.Distance(zone.transform.TransformPoint(zone.GetPosition(0)), fire.position);
+                Check(Mathf.Abs(radius - 4f) < .01f, "The fire circle matches the playable radius: " + radius);
+                Check(Get<float>(arena, "signalTime") == 10f, "Fire progress holds outside the circle");
+                MoveHero(fire.position + Vector3.left * 3.99f);
+                enemies[0].transform.position = fire.position + Vector3.right * 2.61f;
+                Call(arena, "UpdateSortie");
+                CheckObjective(arena, null, "Держись у костра и отгоняй врагов");
+                Check(Get<float>(arena, "signalTime") > 10f && arc.startColor.g > arc.startColor.r, "Safe fire advances just inside the ring");
+                MoveHero(fire.position + Vector3.left * 1.5f);
+                enemies[0].transform.position = fire.position + Vector3.right * 2.59f;
                 Set(arena, "signalTime", 10f);
                 Call(arena, "UpdateSortie");
+                CheckObjective(arena, null, "Костёр гаснет! Отгони врагов");
+                Check(arc.startColor.r > arc.startColor.g, "Contested fire progress is marked in red");
+                CheckObjectiveLayout(arena, "contested");
                 Check(Get<float>(arena, "signalTime") < 10, "Enemy at the beacon reduces the signal");
                 float savedSignal = Get<float>(arena, "signalTime");
                 ui.ToggleMenu(); Call(arena, "UpdateSortie");
@@ -1104,7 +1311,9 @@ public static class RuStoreChecks
             case 30:
                 Check(WaveSpawner.ActiveArena == arena && arena.CurrentWaveNumber == 1 && !arena.IsVeteranSortie
                     && RedefineYG.PlayerPrefs.GetInt("ArenaRunKind", -1) == 0, "Ordinary arena still starts wave one after the campaign");
+                CheckLastEnemy(arena, false);
                 player.TeleportPlayerHome();
+                Check(Get<Image>(arena, "sortiePointer") == null, "No wave arrow left on return to camp");
                 int campaignCoins = player.totalCoins;
                 RedefineYG.PlayerPrefs.SetInt("GarrisonSorties.Cleared", 0);
                 player.totalCoins = int.MaxValue - 5;
@@ -1251,8 +1460,230 @@ public static class RuStoreChecks
         }
     }
 
+    static Vector2 firingStart;
+    static int arrowsOnRelease;
+    static float firingTime;
+    static void CheckCrossbow()
+    {
+        var controls = UnityEngine.Object.FindObjectOfType<MobileControls>();
+        var bow = player.crossbowController;
+        var move = Get<TouchControl>(controls, "movement");
+        var aim = Get<TouchControl>(controls, "aim");
+        var guide = Get<ManualAimGuide>(controls, "aimGuide");
+        var caption = Get<TMP_Text>(controls, "fireCaption");
+        var icon = Get<Image>(controls, "fireIcon");
+        var arena = WaveSpawner.ActiveArena;
+        var target = Get<List<Transform>>(arena, "sortieTargets")[0];
+        var arrows = Get<int[]>(bow, "arrowCounts");
+        var camera = Camera.main;
+        PointerEventData Touch(TouchControl pad, int id, float x = 0, float y = 0)
+            => new PointerEventData(EventSystem.current) { pointerId = id,
+                position = ScreenPoint((RectTransform)pad.transform, new Vector2(x, y)) };
+        void Refresh()
+        {
+            controls.RefreshLayout(); Call(controls, "LateUpdate"); Canvas.ForceUpdateCanvases();
+        }
+        void CaptureAim(string id)
+        {
+            string original = GameLocalization.Selection;
+            foreach (string language in new[] { "ru", "en" })
+            foreach (var size in new[] { new Vector2Int(854, 393), new Vector2Int(1024, 768) })
+            {
+                GameLocalization.SetSelection(language);
+                Call(arena, "RefreshSortieHud");
+                string path = $"Builds/RuStoreValidation/Previews/aim-{id}-{language}-{size.x}.png";
+                LocalizationChecks.CaptureView(Path.GetFullPath(path), size.x, size.y, () =>
+                {
+                    caption.ForceMeshUpdate();
+                    var mode = Get<TMP_Text>(controls, "modeLabel"); mode.ForceMeshUpdate();
+                    Check(!mode.isTextOverflowing && mode.textInfo.lineCount == 1
+                        && mode.text.Contains("×3") == (bow.ArrowsPerShot == 3),
+                        $"Mode and ammunition cost fit {language} {size} at {mode.fontSize}");
+                    if (guide.enabled)
+                    {
+                        var mesh = guide.canvasRenderer.GetMesh();
+                        int count = Get<int>(guide, "pointCount");
+                        Check(!guide.canvasRenderer.cull && mesh != null && count > 0 && mesh.vertexCount == count * 8,
+                            $"Aim overlay renders all {count} markers at {size}");
+                        var vertices = mesh.vertices;
+                        var points = Get<Vector3[]>(guide, "points");
+                        for (int i = 0; i < count; i++)
+                        {
+                            var center = (vertices[i * 8] + vertices[i * 8 + 2]) * .5f;
+                            Check(Vector2.Distance(ScreenPoint(guide.rectTransform, center), camera.WorldToScreenPoint(points[i])) < 1f,
+                                $"Marker {i} follows world trajectory to within a screen pixel at {size}");
+                        }
+                    }
+                    Check(!caption.isTextOverflowing && caption.textInfo.lineCount == (bow.HasAmmo ? 1 : 2)
+                        && (language == "en") == !caption.text.Any(c => c >= 'А' && c <= 'я'),
+                        $"Fire label fits {id} {language} {size} at {caption.fontSize}");
+                    Check(!guide.raycastTarget && !caption.raycastTarget && !icon.raycastTarget,
+                        "Aiming overlay and fire button art let touches through");
+                });
+            }
+            GameLocalization.SetSelection(original);
+        }
+        if (phase == 20)
+        {
+            GameLocalization.SetSelection("ru");
+            MoveHero(target.position - Vector3.right * 3.2f);
+            camera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y, camera.transform.position.z);
+            controls.ResetInput(); Refresh();
+            Check(controls.CanControl && !guide.enabled, "Breach starts with touch enabled and no aim overlay");
+            bow.RestoreWeaponUpgrades(Array.Empty<Beka.UpgradeItem>());
+            Check(!bow.TrySelectMode(2) && !bow.TrySelectMode(3), "Steering does not grant locked weapons");
+            Set(bow, "shotgunUnlocked", true); Set(bow, "automaticUnlocked", true);
+            for (int type = 0; type < 4; type++)
+            {
+                Check(bow.TrySelectArrowType(type), "Touch ammo selection " + type);
+                arrows[type] = 4; Refresh();
+                Check(icon.sprite == Get<Image[]>(controls, "arrowIcons")[type].sprite,
+                    "Fire icon follows the chosen slot " + type);
+            }
+            Check(Get<Image[]>(controls, "arrowIcons").Select(i => i.sprite).Distinct().Count() == 4,
+                "Ordinary, poison, holy and piercing bolts have distinct silhouettes or sprites");
+            CaptureAim("piercing");
+            aim.OnPointerDown(Touch(aim, 2)); aim.OnPointerUp(Touch(aim, 2));
+            Call(player, "CrossBowController");
+            var tapped = UnityEngine.Object.FindObjectsOfType<ArrowDef>().Single();
+            Check(arrows[3] == 3 && tapped.transform.up.x > .98f && !aim.IsManualAim && !guide.enabled,
+                "A quick tap auto-aims at the crystal and spends one piercing arrow");
+            UnityEngine.Object.DestroyImmediate(tapped.gameObject);
+            Set(bow, "nextShotTime", 0f);
+            bow.TrySelectArrowType(0); bow.TrySelectMode(2);
+            for (int count = 0; count <= 2; count++)
+            {
+                arrows[0] = count; Refresh();
+                Check(!bow.HasAmmo && !icon.enabled && caption.text == (count == 0 ? "Нет\nстрел" : "Нужно\n3 стрелы"),
+                    "Correct shortage on shotgun with " + count);
+                aim.OnPointerDown(Touch(aim, 2)); aim.OnDrag(Touch(aim, 2, 0, 40)); Refresh();
+                Check(!guide.enabled && !Get<Image>(controls, "fireThumb").isActiveAndEnabled,
+                    "No false shot preview or marker over the shortage with " + count + " arrows");
+                aim.OnPointerUp(Touch(aim, 2, 0, 40)); Call(player, "CrossBowController");
+                Check(arrows[0] == count && arrows[1] == 4 && bow.SelectedArrowIndex == 0
+                    && !controls.HasFirePress, "Insufficient ammunition never borrows or queues a volley");
+                if (count != 1) CaptureAim(count == 0 ? "empty" : "short");
+            }
+            bow.TrySelectMode(1); Refresh();
+            Check(icon.enabled && caption.text == "Огонь", "Switching to single shot makes two arrows usable");
+            bow.TrySelectMode(2); bow.AddArrows(0, 1); Refresh();
+            Check(bow.HasAmmo && icon.enabled && caption.text == "Огонь", "Picking up the third arrow clears the warning");
+            // Let the character's interpolated Rigidbody turn before checking the rendered shot.
+            aim.OnPointerDown(Touch(aim, 2)); aim.OnDrag(Touch(aim, 2, -44, 24)); Call(player, "CrossBowController"); Refresh();
+            phase++; frame = Time.frameCount + 5;
+        }
+        else if (phase == 21)
+        {
+            Check(Vector2.Dot(-player.transform.up, aim.LastDirection) > .999f,
+                "The character turns towards the manual guide before release");
+            CaptureAim("spread");
+            var marker = Get<Image>(controls, "fireThumb");
+            Check(marker.isActiveAndEnabled && Mathf.Abs(marker.rectTransform.anchoredPosition.magnitude
+                + marker.rectTransform.rect.width * .5f - ((RectTransform)aim.transform).rect.width * .5f) < 1f,
+                "The manual aim marker follows the rim outside the arrow icon");
+            Check(guide.enabled && Get<int>(guide, "pointCount") == 18 && !controls.HasFirePress && arrows[0] == 3,
+                $"Shotgun previews three lanes without spending the last volley. Points {Get<int>(guide, "pointCount")}, held {aim.IsManualAim}, ammo {arrows[0]}");
+            var points = Get<Vector3[]>(guide, "points").Take(18).ToArray();
+            aim.OnPointerUp(Touch(aim, 2, -44, 24)); Call(player, "CrossBowController"); Refresh();
+            var fired = UnityEngine.Object.FindObjectsOfType<ArrowDef>();
+            Check(!guide.enabled && fired.Length == 3 && arrows[0] == 0 && !icon.enabled, "Single release spends exactly three");
+            for (int i = 0; i < 3; i++)
+            {
+                var heading = (points[i * 6 + 5] - points[i * 6]).normalized;
+                var arrow = fired.Single(a => Vector3.Dot(a.transform.up, heading) > .9999f);
+                Check(Vector3.Cross(points[i * 6] - arrow.transform.position, heading).magnitude < .002f,
+                    "Preview matches actual spawn and direction of lane " + i);
+            }
+            foreach (var arrow in fired) UnityEngine.Object.DestroyImmediate(arrow.gameObject);
+
+            bow.TrySelectMode(1); bow.AddArrows(0, 40);
+            aim.OnPointerDown(Touch(aim, 2)); Set(aim, "pressedAt", Time.unscaledTime - .3f); Call(aim, "Update");
+            aim.OnDrag(Touch(aim, 2, 0, 48)); Refresh();
+            Check(aim.IsManualAim && Get<int>(guide, "pointCount") == 6, "Held single shot presents one path");
+            var wall = new GameObject("AimWall", typeof(BoxCollider2D));
+            wall.transform.position = Get<Vector3[]>(guide, "points")[2];
+            Physics2D.SyncTransforms(); Refresh();
+            Check(Get<int>(guide, "pointCount") > 0 && Get<int>(guide, "pointCount") < 3, "Guide stops at a wall");
+            wall.GetComponent<BoxCollider2D>().isTrigger = true; Physics2D.SyncTransforms(); Refresh();
+            Check(Get<int>(guide, "pointCount") == 6, "Loot triggers do not obstruct manual aim");
+            UnityEngine.Object.DestroyImmediate(wall);
+            bow.TrySelectMode(3); aim.OnPointerUp(Touch(aim, 2)); Refresh();
+            Check(!aim.IsHeld && !guide.enabled && !controls.HasFirePress, "Mode change cancels pending single shot");
+            move.OnPointerDown(Touch(move, 1)); move.OnDrag(Touch(move, 1, -60));
+            aim.OnPointerDown(Touch(aim, 2)); aim.OnDrag(Touch(aim, 2, 10));
+            Check(!aim.IsManualAim && controls.HasFirePress, "Sub-threshold drift preserves immediate autofire");
+            aim.OnDrag(Touch(aim, 2, 0, 48)); aim.OnDrag(Touch(aim, 1, 46)); aim.OnPointerUp(Touch(aim, 1));
+            Check(aim.IsManualAim && controls.ResolveShotDirection().y > .99f && controls.Movement.x < -.99f,
+                "Other finger cannot steer or release the automatic trigger");
+            aim.OnDrag(Touch(aim, 2, 0, 12));
+            Check(aim.IsManualAim, "Steering persists between enter and exit thresholds");
+            aim.OnDrag(Touch(aim, 2, 0, 4));
+            Check(!aim.IsManualAim && controls.ResolveShotDirection().x > .98f, "Returning to center reacquires the crystal");
+            aim.OnDrag(Touch(aim, 2, 0, 48)); Refresh();
+            Set(bow, "nextShotTime", 0f);
+            // Dispatch the first press now. Offscreen captures can otherwise eat the first simulation frame.
+            Call(player, "CrossBowController");
+            Check(arrows[0] == 39 && !controls.HasFirePress, "Initial automatic shot consumes only one arrow");
+            firingStart = player.transform.position; firingTime = Time.time; phase++;
+        }
+        else if (phase == 22 && Time.time >= firingTime + .48f)
+        {
+            Check(player.transform.position.x < firingStart.x - .1f && controls.FireHeld && arrows[0] <= 38,
+                $"Player walks left while firing up. x={firingStart.x} to {player.transform.position.x}, held={controls.FireHeld}, ammo={arrows[0]}");
+            var shots = UnityEngine.Object.FindObjectsOfType<ArrowDef>();
+            Check(shots.Length >= 2 && shots.All(a => a.GetComponent<Rigidbody2D>().velocity.normalized.y > .99f),
+                "Launched automatic shots travel along the manual heading");
+            CaptureAim("automatic");
+            aim.OnPointerUp(Touch(aim, 2)); Refresh();
+            Check(!controls.FireHeld && !controls.HasFirePress && !guide.enabled && controls.Movement.x < -.99f,
+                "Releasing fire keeps movement and clears preview");
+            move.OnPointerUp(Touch(move, 1)); arrowsOnRelease = arrows[0]; firingTime = Time.time; phase++;
+        }
+        else if (phase == 23 && Time.time >= firingTime + .25f)
+        {
+            Check(arrows[0] == arrowsOnRelease, "No extra automatic shot on release");
+            aim.OnPointerDown(Touch(aim, 2)); aim.OnDrag(Touch(aim, 2, 40)); Refresh();
+            ui.ToggleMenu(); Refresh(); aim.OnPointerUp(Touch(aim, 2)); ui.StartGame(); Refresh();
+            Call(player, "CrossBowController");
+            Check(arrows[0] == arrowsOnRelease && !aim.IsHeld && !guide.enabled && !controls.HasFirePress,
+                "Pause, release and resume discard steering and queued shots");
+            foreach (string interruption in new[] { "OnApplicationFocus", "OnApplicationPause", "OnSdkPause" })
+            {
+                aim.OnPointerDown(Touch(aim, 2)); aim.OnDrag(Touch(aim, 2, 40)); Refresh();
+                Check(guide.enabled && aim.IsHeld, "Trigger active before " + interruption);
+                bool pause = interruption != "OnApplicationFocus";
+                Call(controls, interruption, pause); Refresh(); Call(controls, interruption, !pause); Refresh();
+                Call(player, "CrossBowController");
+                Check(arrows[0] == arrowsOnRelease && !aim.IsHeld && !guide.enabled && !controls.HasFirePress,
+                    "No residual presses after " + interruption);
+            }
+            bow.SaveArrowCounts();
+            arrows[0] = 0; bow.LoadArrowCounts(); Refresh();
+            Check(bow.GetArrowCount(0) == arrowsOnRelease && Get<Text[]>(bow, "arrowCountsText")[0].text
+                == CrossbowController.FormatArrowCount(arrowsOnRelease), "Loading refreshes the ammunition display");
+            player.TeleportPlayerHome(); GameProgress.SaveNow();
+            Check(WaveSpawner.ActiveArena == null && RedefineYG.PlayerPrefs.GetInt("ArenaRunActive", 1) == 0,
+                "The isolated test returns to camp without a running arena checkpoint");
+            Finish(true, "Mobile crossbow, multitouch movement, manual trajectories and ammunition feedback passed");
+        }
+    }
+
     static void CheckGameplayChanges(MobileControls controls)
     {
+        // Frozen dynamic shore boxes used to allocate ~17 MiB every 60 steps, including in camp.
+        var originalMode = Physics2D.simulationMode;
+        try
+        {
+            Physics2D.simulationMode = SimulationMode2D.Script;
+            Physics2D.SyncTransforms();
+            for (int i = 0; i < 12; i++) Physics2D.Simulate(.02f);
+            long baseline = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            bool ran = true;
+            for (int i = 0; i < 300; i++) ran &= Physics2D.Simulate(.02f);
+            long growth = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() - baseline;
+            Check(ran && growth < 1024 * 1024, $"Camp Physics2D native allocation delta over 300 steps: {growth} bytes");
+        }
+        finally { Physics2D.simulationMode = originalMode; }
         CheckHudRefresh(controls); CheckMobCoins(); CheckHudScaling(controls); CheckShopScaling(); CheckOtherUiScaling(); MeasureHud(controls);
     }
     static void CheckOtherUiScaling()
@@ -1389,6 +1820,7 @@ public static class RuStoreChecks
         RuStoreMenu.SetInterfaceScale(1f); controls.RefreshLayout(); Canvas.ForceUpdateCanvases();
         var walletPosition = ScreenPoint(wallet, Vector2.zero);
         var mirrorPosition = ScreenPoint(mirror, Vector2.zero);
+        CheckDamageBehindHud(controls);
         Rect originalStatusBounds = ScreenBounds(status);
         Rect viewport = ScreenBounds((RectTransform)status.GetComponentInParent<Canvas>().rootCanvas.transform);
         float statusWidth = ScreenBounds(status).width;
@@ -1461,12 +1893,97 @@ public static class RuStoreChecks
             Call(controls, "ApplySavedLayout");
         }
     }
+    static void CheckDamageBehindHud(MobileControls controls)
+    {
+        var numbers = UnityEngine.Object.FindObjectOfType<DamageNumbers>();
+        var wallet = Get<RectTransform>(controls, "wallet");
+        var hud = wallet.GetComponentInParent<Canvas>().rootCanvas;
+        bool enabled = DamageNumbers.IsEnabled;
+        try
+        {
+            if (!enabled) DamageNumbers.SetEnabled(true);
+            Call(numbers, "Clear");
+            DamageNumbers.Show(player.transform, 100, 95.95);
+            var label = numbers.GetComponentsInChildren<TextMeshPro>().Single();
+            var mesh = label.GetComponent<MeshRenderer>();
+            Check(mesh.sortingLayerID == hud.sortingLayerID && mesh.sortingOrder < hud.sortingOrder
+                && mesh.sortingOrder > player.GetComponentsInChildren<SpriteRenderer>().Max(s => s.sortingOrder),
+                "Damage remains above the hero and below the wallet and combat HUD");
+            var camera = Camera.main;
+            var center = ScreenBounds(wallet).center;
+            float depth = camera.WorldToScreenPoint(player.transform.position).z;
+            label.transform.position = camera.ScreenToWorldPoint(new Vector3(center.x, center.y, depth));
+            label.ForceMeshUpdate();
+            Check(ScreenBounds(wallet).Contains(camera.WorldToScreenPoint(label.transform.position)),
+                "The test hit lands directly on the wallet");
+            LocalizationChecks.CaptureView(Path.GetFullPath("Builds/RuStoreValidation/Previews/hud-wallet-hit.png"), Screen.width, Screen.height);
+            label.transform.position = camera.ScreenToWorldPoint(new Vector3(center.x, center.y - Screen.height * .1f, depth));
+            LocalizationChecks.CaptureView(Path.GetFullPath("Builds/RuStoreValidation/Previews/hud-visible-hit.png"), Screen.width, Screen.height);
+        }
+        finally
+        {
+            Call(numbers, "Clear");
+            if (!enabled) DamageNumbers.SetEnabled(false);
+        }
+    }
     static void CheckShopScaling()
     {
         var shop = UnityEngine.Object.FindObjectOfType<Shop>();
         bool inRange = Get<bool>(shop, "isPlayerInRange");
         Set(shop, "isPlayerInRange", true); shop.OpenShop();
         Check(shop.IsOpen, "Existing merchant opens through the trade handler");
+        var trainer = Get<Beka>(shop, "upgradeShop");
+        int damageIndex = Array.FindIndex(trainer.upgradeItems, item => item.itemType == Beka.UpgradeItemType.ArrowDamage);
+        var damage = trainer.upgradeItems[damageIndex];
+        var damageHint = Get<TextMeshProUGUI[]>(trainer, "upgradeDetails")[damageIndex];
+        int originalLevel = damage.purchaseCount;
+        try
+        {
+            shop.ShowUpgrades();
+            int[] gains = { 0, 0, 1, 2, 2, 2, 3, 4 };
+            int[] next = { 2, 2, 3, 6, 6, 6, 7 };
+            for (int level = 0; level < next.Length; level++)
+            {
+                damage.purchaseCount = level;
+                trainer.RefreshOffers();
+                Check(damage.ArrowDamageBonus() == gains[level] && damage.ArrowDamageBonus(1) == gains[level + 1]
+                    && damageHint.text.EndsWith("+1 на уровне " + next[level]),
+                    "Damage hint reflects actual rounded level progression from level " + level);
+            }
+        }
+        finally { damage.purchaseCount = originalLevel; shop.ShowGoods(); }
+        int piercing = Array.FindIndex(shop.shopItems, item => item.itemType == Shop.ItemType.ArrowPiercing);
+        var controls = UnityEngine.Object.FindObjectOfType<MobileControls>();
+        var bolt = Get<Image[]>(controls, "arrowIcons")[3].sprite;
+        var card = Get<Button[]>(shop, "buyButtons")[piercing].transform.parent.Find("ItemIcon").GetComponent<Image>();
+        Check(card.sprite == bolt && card.color == Color.white, "Merchant uses the same piercing bolt as the HUD");
+        shop.BuyItem(piercing);
+        Check(shop.IsQuantityOpen && Get<Image>(shop, "quantityIcon").sprite == bolt, "Purchase confirms the same piercing bolt");
+        var goods = Get<Button[]>(shop, "buyButtons").Select(button =>
+            button.transform.parent.Find("ItemInfo").GetComponent<TextMeshProUGUI>()).ToArray();
+        var piercingPack = shop.shopItems[piercing];
+        var bow = player.crossbowController;
+        int startCount = bow.GetArrowCount(3), startCoins = player.totalCoins;
+        try
+        {
+            player.AddCoin(2 * piercingPack.itemPrice);
+            shop.IncreaseQuantity();
+            shop.ConfirmPurchase();
+            int expected = startCount + 2 * piercingPack.itemValue;
+            Check(!shop.IsQuantityOpen && bow.GetArrowCount(3) == expected && player.totalCoins == startCoins
+                && goods[piercing].text.StartsWith($"{piercingPack.itemValue:N0} шт. · в запасе {expected:N0}\n"),
+                "Buying two packs updates the stock immediately in the open shop: " + goods[piercing].text);
+            shop.BuyItem(piercing);
+            shop.CloseQuantity();
+            Check(bow.GetArrowCount(3) == expected && player.totalCoins == startCoins,
+                "Cancelling a second purchase preserves coins and stock");
+        }
+        finally
+        {
+            bow.AddArrows(3, startCount - bow.GetArrowCount(3));
+            if (player.totalCoins != startCoins) player.AddCoin(startCoins - player.totalCoins);
+        }
+        shop.ShowGoods();
         var panel = Get<GameObject>(shop, "panelShop");
         var content = panel.transform.Find("RuStoreShopSafeContent");
         var title = content.Find("ForestShopTitle");
@@ -1477,23 +1994,88 @@ public static class RuStoreChecks
             shop.BuyItem(0);
             Check(shop.IsQuantityOpen, "Purchase quantity dialog opens before the scale check");
             CheckWindowPositions(null, quantityDialog);
+            // The merchant accepts bulk orders. Keep room for the full numeric range even on a short display.
+            var inventory = Get<int[]>(bow, "arrowCounts");
+            var saved = (int[])inventory.Clone();
+            try
+            {
+                inventory[0] = int.MaxValue; inventory[1] = 1234567; inventory[2] = 9999; inventory[3] = 100000;
+                RuStoreMenu.SetInterfaceScale(1.2f);
+                foreach (string locale in new[] { "ru", "en" })
+                {
+                    GameLocalization.SetSelection(locale);
+                    shop.ShowGoods();
+                    string preview = $"Builds/RuStoreValidation/Previews/shop-large-{locale}.png";
+                    LocalizationChecks.CaptureView(Path.GetFullPath(preview), 854, 393, () =>
+                    {
+                        foreach (var detail in goods)
+                        {
+                            detail.ForceMeshUpdate();
+                            Check(detail.textInfo.lineCount == 2 && !detail.isTextOverflowing,
+                                "Full stock fits alongside the effect in " + locale + ": " + detail.text);
+                        }
+                    });
+                }
+            }
+            finally { Array.Copy(saved, inventory, saved.Length); shop.ShowGoods(); }
             foreach (float scale in new[] { .8f, 1f, 1.2f })
             foreach (string language in new[] { "ru", "en" })
             foreach (var size in new[] { new Vector2Int(854, 393), new Vector2Int(1280, 720) })
             {
                 RuStoreMenu.SetInterfaceScale(scale); GameLocalization.SetSelection(language);
                 foreach (var tab in new[] { (name:"goods", open:(Action)shop.ShowGoods), (name:"upgrades", open:(Action)shop.ShowUpgrades),
+                    (name:"weapons", open:(Action)(() => { shop.ShowUpgrades(); trainer.ShowWeaponUpgrades(); })),
                     (name:"bonuses", open:(Action)shop.ShowBonuses), (name:"achievements", open:(Action)shop.ShowAchievements),
                     (name:"quantity", open:(Action)(() => { shop.ShowGoods(); shop.BuyItem(0); })) })
                 {
                     tab.open(); GameLocalization.RefreshAll();
+                    if (tab.name == "goods")
+                    {
+                        Check(goods.Length == 6, "The merchant sells all six types of goods");
+                        for (int i = 0; i < goods.Length; i++)
+                        {
+                            var pack = shop.shopItems[i];
+                            int count = pack.itemType switch
+                            {
+                                Shop.ItemType.Arrow => bow.GetArrowCount(0),
+                                Shop.ItemType.ArrowPoison => bow.GetArrowCount(1),
+                                Shop.ItemType.ArrowHoly => bow.GetArrowCount(2),
+                                Shop.ItemType.ArrowPiercing => bow.GetArrowCount(3),
+                                Shop.ItemType.Mirorr => player.MirrorCount,
+                                Shop.ItemType.PoitionHeal => player.PotionCount,
+                                _ => throw new Exception("Unexpected merchandise " + pack.itemType)
+                            };
+                            string stock = language == "ru" ? $"{pack.itemValue:N0} шт. · в запасе {count:N0}" : $"Pack of {pack.itemValue:N0} · owned {count:N0}";
+                            Check(goods[i].text.StartsWith(stock + "\n")
+                                && (language == "ru" || !goods[i].text.Any(c => c >= 'А' && c <= 'я')),
+                                "The shop shows stock and translated effects for " + shop.shopItems[i].itemType + ": " + goods[i].text);
+                        }
+                    }
+                    if (tab.name == "upgrades")
+                        Check(damageHint.text.Contains(language == "ru" ? "на уровне" : "at level"),
+                            "Damage threshold is visible in " + language + ": " + damageHint.text);
+                    if (tab.name == "weapons")
+                    {
+                        var details = Get<TextMeshProUGUI[]>(trainer, "upgradeDetails");
+                        foreach (var type in new[] { Beka.UpgradeItemType.Shotgun, Beka.UpgradeItemType.Automatic })
+                        {
+                            int index = Array.FindIndex(trainer.upgradeItems, item => item.itemType == type);
+                            var hint = details[index];
+                            Check(hint.isActiveAndEnabled && hint.text.Contains(language == "ru" ? "«Огонь»" : "Fire")
+                                && hint.text.Contains(type == Beka.UpgradeItemType.Shotgun ? "3" : language == "ru" ? "пальцем" : "Drag"),
+                                "Mobile shop explains touch gestures in " + language + " for " + type + ": " + hint.text);
+                        }
+                    }
                     string name = "Builds/RuStoreValidation/Previews/shop-" + tab.name + "-" + size.x + "-" + language + "-scale" + Mathf.RoundToInt(scale * 100) + ".png";
                     LocalizationChecks.CaptureView(Path.GetFullPath(name), size.x, size.y, () =>
                     {
                         Check(Mathf.Approximately(title.localScale.x, scale) && Mathf.Approximately(quantityDialog.localScale.x, scale),
                             "Merchant and purchase dialog use the saved interface scale");
                         foreach (var text in panel.GetComponentsInChildren<TMP_Text>().Where(t => t.isActiveAndEnabled))
-                        { text.ForceMeshUpdate(); Check(!text.isTextOverflowing, "Merchant text fits: " + text.name + " " + name); }
+                        { text.ForceMeshUpdate(); Check(!text.isTextOverflowing, "Merchant text fits: " + text.name + " " + text.text + " " + name); }
+                        if (tab.name == "goods")
+                            foreach (var info in goods)
+                                Check(info.textInfo.lineCount == 2, "One line for stock, one for effect: " + info.text + " " + name);
                     });
                 }
             }
@@ -1880,8 +2462,7 @@ public static class RuStoreChecks
     static void Capture(string name)
     {
         Directory.CreateDirectory("Builds/RuStoreValidation/Previews");
-        typeof(LocalizationChecks).GetMethod("Capture", BindingFlags.NonPublic | BindingFlags.Static)
-            .Invoke(null, new object[] { Path.GetFileName(Directory.GetCurrentDirectory()) + "/Builds/RuStoreValidation/Previews/" + name });
+        LocalizationChecks.CaptureView(Path.GetFullPath("Builds/RuStoreValidation/Previews/" + name), 1280, 720);
     }
     static void Finish(bool success, string message)
     {

@@ -712,7 +712,7 @@ public sealed partial class RuStoreMenu : MonoBehaviour
         dialog.Find("EditLayout").GetComponentInChildren<TMP_Text>().text = "Расположение";
         Place(dialog.Find("ResetControls"), .66f, .14f, .95f, .31f);
         Place(dialog.Find("Hint"), .05f, .02f, .95f, .12f); Font(dialog.Find("Hint"), 32);
-        dialog.Find("Hint").GetComponent<TMP_Text>().text = "Касание — автонаводка. Удержание — прицел.";
+        dialog.Find("Hint").GetComponent<TMP_Text>().text = "Коснись для автонаводки. Веди палец, чтобы целиться даже при автоогне.";
         foreach (var slider in dialog.GetComponentsInChildren<Slider>(true)) ConfigureSliderTouchArea(slider);
         Place(toolbar, .34f, .75f, .89f, .99f); Font(toolbar, 36);
         Place(toolbar.Find("Title"), .02f, .48f, .34f, .98f);

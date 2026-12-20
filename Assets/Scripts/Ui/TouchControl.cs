@@ -104,7 +104,7 @@ public class TouchControl : MonoBehaviour, IPointerDownHandler, IDragHandler, IP
     {
         if (kind != Kind.Fire || !IsHeld || layoutDrag) return;
         if (layoutOwner != null && !layoutOwner.CanControl) { ResetControl(); return; }
-        if (!automaticPress && Time.unscaledTime - pressedAt >= manualAimHoldDelay) BeginManualAim();
+        if (!automaticPress && !manualAim && Time.unscaledTime - pressedAt >= manualAimHoldDelay) BeginManualAim();
     }
     private void BeginManualAim()
     {
@@ -112,7 +112,9 @@ public class TouchControl : MonoBehaviour, IPointerDownHandler, IDragHandler, IP
         if (thumb != null)
         {
             thumb.gameObject.SetActive(true);
-            thumb.anchoredPosition = thumbPosition + LastDirection * joystickRadius * .58f;
+            // Keep the marker on the rim so it cannot cover the arrowhead or caption.
+            float radius = (((RectTransform)transform).rect.width - thumb.rect.width) * .5f;
+            thumb.anchoredPosition = thumbPosition + LastDirection * radius;
         }
     }
     private bool LocalPoint(PointerEventData data, out Vector2 point) =>
@@ -121,13 +123,21 @@ public class TouchControl : MonoBehaviour, IPointerDownHandler, IDragHandler, IP
 
     private void UpdateValue(PointerEventData data)
     {
-        if (kind != Kind.Move && (kind != Kind.Fire || automaticPress) || !LocalPoint(data, out var local)) return;
+        if ((kind != Kind.Move && kind != Kind.Fire) || !LocalPoint(data, out var local)) return;
         var raw = Vector2.ClampMagnitude((local - origin) / joystickRadius, 1f);
-        Value = raw.magnitude <= deadZone ? Vector2.zero : raw;
+        // A small drift while holding automatic fire should not break the target lock.
+        // Once steering, return close to the original touch to resume auto-aim.
+        float threshold = automaticPress && !manualAim ? Mathf.Max(.30f, deadZone) : deadZone;
+        Value = raw.sqrMagnitude <= threshold * threshold ? Vector2.zero : raw;
         if (Value != Vector2.zero)
         {
             LastDirection = Value.normalized;
             if (kind == Kind.Fire) BeginManualAim();
+        }
+        else if (automaticPress && manualAim)
+        {
+            manualAim = false;
+            if (thumb != null) thumb.gameObject.SetActive(false);
         }
         if (kind == Kind.Fire) return;
         if (thumb != null) thumb.anchoredPosition = (floating ? origin : thumbPosition) + raw * joystickRadius * .58f;

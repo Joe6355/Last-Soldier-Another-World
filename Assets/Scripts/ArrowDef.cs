@@ -39,7 +39,7 @@ public class ArrowDef : MonoBehaviour
     public void IgnoreOwnerCollisions(Collider2D[] colliders)
     {
         ownerColliders = colliders;
-        projectileColliders = GetComponentsInChildren<Collider2D>(true);
+        projectileColliders ??= GetComponentsInChildren<Collider2D>(true);
         RestoreOwnerCollisionIgnores();
     }
 
@@ -144,11 +144,7 @@ public class ArrowDef : MonoBehaviour
     public string[] EnemyTags => enemyTeg;
     public string[] HolyEnemyTags => enemyTegHoly;
     
-    protected virtual void Update()
-    {
-        // Уничтожаем стрелу через указанное время
-        Destroy(gameObject, lifeTime);
-    }
+    protected virtual void Start() => Destroy(gameObject, lifeTime);
 
     protected virtual void OnCollisionEnter2D(Collision2D coll)
     {

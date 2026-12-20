@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public sealed partial class RuStoreMenu
 {
-    private static Sprite panelTrim, roundTrim;
+    private static Sprite panelTrim, roundTrim, piercingBolt;
     private static TMP_FontAsset headingFont;
     private static Texture2D menuShade;
     private static readonly Sprite[] statusIcons = new Sprite[3];
@@ -17,6 +17,24 @@ public sealed partial class RuStoreMenu
     private static readonly Color32[] statusColours = {
         new Color32(231, 107, 88, 255), new Color32(117, 197, 209, 255), new Color32(234, 194, 98, 255)
     };
+
+    // Double barbs keep the piercing bolt distinct even on a selected gold slot.
+    internal static Sprite PiercingBolt => piercingBolt != null ? piercingBolt : piercingBolt = PixelIcon(
+        "0001000/0013100/0132210/1321221/1211121/0101010/0013100/0132210/1211121/0101010/" +
+        "0012100/0012100/0012100/0012100/0012100/0112110/0123210/1221221/1210121/0100010", Brass);
+
+    private static Sprite PixelIcon(string pattern, Color32 shade)
+    {
+        var rows = pattern.Split('/');
+        int width = rows[0].Length, height = rows.Length;
+        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Point; texture.wrapMode = TextureWrapMode.Clamp;
+        Color32[] palette = { Color.clear, new Color32(17, 27, 28, 255), shade, Paper };
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) texture.SetPixel(x, height - y - 1, palette[rows[y][x] - '0']);
+        texture.Apply(false, true);
+        return Sprite.Create(texture, new Rect(0, 0, width, height), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect);
+    }
 
     internal static void PlaceBossHud(RectTransform panel, float rowOffset, float xOffset = 0, bool safeParent = false)
     {
@@ -38,17 +56,7 @@ public sealed partial class RuStoreMenu
         {
             var mark = status.Find("StatusMark" + i);
             if (mark == null) continue;
-            if (statusIcons[i] == null)
-            {
-                var texture = new Texture2D(7, 7, TextureFormat.RGBA32, false);
-                texture.filterMode = FilterMode.Point; texture.wrapMode = TextureWrapMode.Clamp;
-                var rows = statusPatterns[i].Split('/');
-                Color32[] palette = { Color.clear, new Color32(17, 27, 28, 255), statusColours[i], Paper };
-                for (int y = 0; y < 7; y++)
-                for (int x = 0; x < 7; x++) texture.SetPixel(x, 6 - y, palette[rows[y][x] - '0']);
-                texture.Apply(false, true);
-                statusIcons[i] = Sprite.Create(texture, new Rect(0, 0, 7, 7), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect);
-            }
+            if (statusIcons[i] == null) statusIcons[i] = PixelIcon(statusPatterns[i], statusColours[i]);
             var icon = Node(mark, "ResourceIcon", .08f, .12f, .92f, .88f).gameObject.AddComponent<Image>();
             icon.sprite = statusIcons[i]; icon.preserveAspect = true; icon.raycastTarget = false;
             mark.GetComponent<TMP_Text>().enabled = false;
@@ -174,9 +182,15 @@ public sealed partial class RuStoreMenu
         foreach (var plate in root.GetComponentsInChildren<Image>(true))
         {
             string id = plate.name;
-            if (id.EndsWith("Dialog", System.StringComparison.Ordinal) || id.StartsWith("ForestItem", System.StringComparison.Ordinal)
+            bool item = id.StartsWith("ForestItem", System.StringComparison.Ordinal);
+            if (id.EndsWith("Dialog", System.StringComparison.Ordinal) || item
                 || id == "CoinsVideoCard" || id == "ForestWallet" || id == "LayoutToolbar")
                 Frame(plate.transform);
+            // Match window auto-sizing on the shallow two-line weapon cards at 120% scale.
+            if (item)
+                foreach (var label in plate.GetComponentsInChildren<TMP_Text>(true))
+                    if (label.enableAutoSizing)
+                        label.fontSizeMin = Mathf.Min(label.fontSizeMin, label.fontSizeMax * .58f);
         }
     }
 

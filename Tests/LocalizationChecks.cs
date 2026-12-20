@@ -268,6 +268,7 @@ public static class LocalizationChecks
         if (arena.Shaula != null) typeof(ShaulaBoss).GetMethod("LayoutBossHud", Private).Invoke(arena.Shaula, null);
         if (WaveSpawner.CurrentSortie == WaveSpawner.Sortie.Siege)
             typeof(WaveSpawner).GetMethod("RefreshSortieHud", Private).Invoke(arena, null);
+        typeof(WaveSpawner).GetMethod("LateUpdate", Private).Invoke(arena, null);
 #endif
     }
 

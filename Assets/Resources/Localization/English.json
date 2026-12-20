@@ -161,6 +161,10 @@
       "en": "Spread shot"
     },
     {
+      "ru": "Дробовик ×3",
+      "en": "Spread shot ×3"
+    },
+    {
       "ru": "Автоматический режим",
       "en": "Automatic fire"
     },
@@ -193,6 +197,14 @@
       "en": "Fire mode unlocked"
     },
     {
+      "ru": "3 стрелы веером\nОтпусти «Огонь» для залпа",
+      "en": "3 arrows in a spread\nRelease Fire to shoot"
+    },
+    {
+      "ru": "Удерживай «Огонь»\nВеди пальцем, чтобы целиться",
+      "en": "Hold Fire to keep shooting\nDrag to aim"
+    },
+    {
       "ru": "3 стрелы за выстрел\nКлавиша 2 после покупки",
       "en": "3 arrows per shot\nPress 2 after unlocking"
     },
@@ -215,6 +227,34 @@
     {
       "ru": "Награда за полный просмотр видео",
       "en": "Watch the full video to receive the reward"
+    },
+    {
+      "ru": "{0} шт. · в запасе {1}",
+      "en": "Pack of {0} · owned {1}"
+    },
+    {
+      "ru": "Урон стрелы {0}",
+      "en": "Arrow damage {0}"
+    },
+    {
+      "ru": "Отравляют цель",
+      "en": "Poisons the target"
+    },
+    {
+      "ru": "Против красных врагов",
+      "en": "For red enemies"
+    },
+    {
+      "ru": "До {0} целей за выстрел",
+      "en": "Hits up to {0} targets"
+    },
+    {
+      "ru": "Возврат в лагерь",
+      "en": "Return to camp"
+    },
+    {
+      "ru": "+{0} HP за зелье",
+      "en": "+{0} HP per potion"
     },
     {
       "ru": "Восстановление {0} HP · {1}",
@@ -1585,6 +1625,14 @@
       "en": "Fire"
     },
     {
+      "ru": "Нет\nстрел",
+      "en": "No\narrows"
+    },
+    {
+      "ru": "Нужно\n3 стрелы",
+      "en": "Need\n3 arrows"
+    },
+    {
       "ru": "+0,05 к скорости",
       "en": "+0.05 movement speed"
     },
@@ -1743,6 +1791,14 @@
     {
       "ru": "Уровень {0} / {1}",
       "en": "Level {0} / {1}"
+    },
+    {
+      "ru": "Урон {0} · ур. {1}",
+      "en": "Damage {0} · Lv. {1}"
+    },
+    {
+      "ru": "+{0} на уровне {1}",
+      "en": "+{0} at level {1}"
     },
     {
       "ru": "Уровень {0} · +{1}",
@@ -2089,8 +2145,8 @@
       "en": "Interface\nscale"
     },
     {
-      "ru": "Касание — автонаводка. Удержание — прицел.",
-      "en": "Tap: auto-aim. Hold: manual aim."
+      "ru": "Коснись для автонаводки. Веди палец, чтобы целиться даже при автоогне.",
+      "en": "Tap to auto-aim. Drag to aim manually, even in auto fire."
     },
     {
       "ru": "Вылазки гарнизона",
@@ -2171,6 +2227,22 @@
     {
       "ru": "Держись у костра и отгоняй врагов",
       "en": "Stay by the fire and drive enemies away"
+    },
+    {
+      "ru": "Войди в круг у костра",
+      "en": "Step into the circle by the fire"
+    },
+    {
+      "ru": "Войди в круг у первого костра",
+      "en": "Step into the circle by the first fire"
+    },
+    {
+      "ru": "Войди в круг у второго костра",
+      "en": "Step into the circle by the second fire"
+    },
+    {
+      "ru": "Костёр гаснет! Отгони врагов",
+      "en": "The fire is fading! Drive enemies away"
     },
     {
       "ru": "Шаула оглушена! Бей по панцирю",

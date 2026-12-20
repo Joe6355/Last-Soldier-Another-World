@@ -790,7 +790,7 @@ public class PlayerController : Sounds
                 case Beka.UpgradeItemType.MoveSpeed: IncreaseMoveSpeed(total); break;
                 case Beka.UpgradeItemType.PotionHealing: IncreasePotionHealing(total); break;
                 case Beka.UpgradeItemType.ArrowDamage:
-                    IncreaseArrowDamage(Mathf.RoundToInt(total)); break;
+                    IncreaseArrowDamage(item.ArrowDamageBonus()); break;
             }
         }
         crossbowController.RestoreWeaponUpgrades(items);

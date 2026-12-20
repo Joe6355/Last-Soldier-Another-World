@@ -36,16 +36,18 @@ public partial class WaveSpawner
     public static string FormatRaceTime(int ms) => $"{ms / 60000}:{ms / 1000 % 60:D2}.{ms / 100 % 10}";
     private const string ClearedSortiesKey = "GarrisonSorties.Cleared";
     internal const string SortieClearCoinsKey = "ArenaSortieFirstClearCoins";
-    private const float SignalDuration = 25f;
-    private const float CrystalArrowSize = 84f, CrystalArrowPulse = .65f;
+    private const float SignalDuration = 25f, GuardRadius = 4f, EnemyFireRadius = 2.6f;
+    private const float ObjectiveArrowSize = 84f, ObjectiveArrowPulse = .65f;
     private Sortie sortie;
     private Vector3 sortieEntry;
     private readonly List<Transform> sortieTargets = new List<Transform>(3);
-    private Transform sortiePost, sortieWorld, pointedCrystal;
+    private Transform sortiePost, sortieWorld, pointedObjective;
     private TMP_Text sortieHint;
     private Image sortieBanner, sortiePointer;
     private Camera sortieCamera;
-    private float signalTime, nextReinforcement, nextHint, crystalArrowPulseUntil;
+    private float signalTime, nextReinforcement, nextHint, objectivePulseUntil;
+    private LineRenderer fireZone, fireProgress;
+    private bool guardingFire, fireContested;
     private int delivered;
     private int sortieClearCoins = -1; // A replay or an older checkpoint has no first-clear result.
     private bool carrying;
@@ -55,6 +57,7 @@ public partial class WaveSpawner
     public static bool IsWinter(Sortie stage) => stage >= Sortie.Gifts && stage <= Sortie.Siege;
     private bool Delivery => sortie == Sortie.Convoy || sortie == Sortie.Gifts;
     private bool Campfire => sortie == Sortie.Beacon || sortie == Sortie.Embers;
+    private ArenaFeature SortieOutpost => System.Array.Find(arenaFeatures, f => f != null && f.Kind == ArenaFeature.FeatureKind.Outpost);
     private bool Rift => sortie == Sortie.Breach || sortie == Sortie.Ice;
     public static bool SortieUnlocked(Sortie stage) => IsWinter(stage) || stage == Sortie.Weekly || stage >= Sortie.Breach && stage <= Sortie.Veteran && (int)stage <= ClearedSorties + 1;
 
@@ -136,10 +139,9 @@ public partial class WaveSpawner
         isWaveActive = true;
         isBreakActive = arenaCleared = overtime = false;
         delivered = 0;
-        carrying = false;
+        carrying = guardingFire = fireContested = false;
         sortieClearCoins = alreadyCleared ? Mathf.Clamp(Prefs.GetInt(SortieClearCoinsKey, -1), -1, SortieCoins(stage)) : -1;
         signalTime = nextReinforcement = nextHint = 0;
-        sortieCamera = Camera.main;
         ShowArenaPlayer();
         ShowSpawnerUI();
         BuildSortieHud();
@@ -172,7 +174,7 @@ public partial class WaveSpawner
             case Sortie.Convoy:
                 sortieTargets.Add(PlaceSortieProp("Supplies", center + new Vector2(-11, 4)));
                 sortieTargets.Add(PlaceSortieProp("Supplies", center + new Vector2(8, -11)));
-                var outpost = System.Array.Find(arenaFeatures, f => f != null && f.Kind == ArenaFeature.FeatureKind.Outpost);
+                var outpost = SortieOutpost;
                 sortiePost = PlaceSortieProp("Standard", outpost != null ? (Vector2)outpost.transform.position : center);
                 break;
             case Sortie.Beacon:
@@ -185,6 +187,13 @@ public partial class WaveSpawner
                 sortieTargets.Add(PlaceSortieProp("Crystal", center + new Vector2(7, 4)));
                 SpawnShaula();
                 break;
+        }
+        if (Campfire)
+        {
+            var source = SortieOutpost;
+            if (source != null) source.CopyCaptureRings(sortiePost, out fireZone, out fireProgress);
+            if (fireZone != null) fireZone.widthMultiplier = .105f;
+            if (fireProgress != null) fireProgress.widthMultiplier = .065f;
         }
         RefreshSortieHud();
         SaveCheckpoint();
@@ -233,17 +242,17 @@ public partial class WaveSpawner
 
     private Transform SortieDestination()
     {
-        if (arenaCleared) return breakIndicator.transform;
+        if (arenaCleared) return TutorialExit;
         if (Campfire || carrying) return sortiePost;
         return NearestSortieTarget();
     }
 
-    private bool CanUpdateSortie => GameProgress.IsReady && Time.timeScale > 0 && !YG.YG2.isPauseGame && !YG.YG2.nowAdsShow
+    private bool CanTrackObjective => GameProgress.IsReady && Time.timeScale > 0 && !YG.YG2.isPauseGame && !YG.YG2.nowAdsShow
         && arenaPlayer != null && !arenaPlayer.IsAwaitingRevive && arenaPlayer.hp > 0;
 
     private void UpdateSortie()
     {
-        if (!CanUpdateSortie) return;
+        if (!CanTrackObjective) return;
         if (sortie == Sortie.Weekly && isWaveActive) weeklyElapsed += Time.deltaTime;
         if (sortie == Sortie.Siege && isWaveActive) { UpdateSiege(); return; }
         Transform target = SortieDestination();
@@ -258,22 +267,29 @@ public partial class WaveSpawner
                 else target.gameObject.SetActive(false);
                 carrying = !carrying;
                 if (delivered == sortieTargets.Count) { FinishSortie(); return; }
-                target = SortieDestination();
+                nextHint = 0;
             }
             if (Campfire)
             {
+                bool nearby = Vector2.Distance(arenaPlayer.transform.position, target.position) < GuardRadius;
                 bool contested = false;
                 foreach (var enemy in activeEnemies)
-                    if (enemy.activeInHierarchy && Vector2.Distance(enemy.transform.position, target.position) < 2.6f) { contested = true; break; }
+                    if (enemy.activeInHierarchy && Vector2.Distance(enemy.transform.position, target.position) < EnemyFireRadius) { contested = true; break; }
+                if (nearby != guardingFire || contested != fireContested) nextHint = 0;
+                guardingFire = nearby;
+                fireContested = contested;
                 if (contested) signalTime = Mathf.Max(0, signalTime - Time.deltaTime);
-                else if (Vector2.Distance(arenaPlayer.transform.position, target.position) < 4f) signalTime += Time.deltaTime;
+                else if (nearby) signalTime += Time.deltaTime;
                 if (signalTime >= FireDuration)
                 {
                     if (sortie == Sortie.Embers && delivered == 0)
                     {
                         delivered++;
-                        signalTime = 0;
+                        signalTime = nextHint = 0;
+                        guardingFire = fireContested = false;
                         sortiePost = sortieTargets[1];
+                        if (fireZone != null) fireZone.transform.SetParent(sortiePost, false);
+                        if (fireProgress != null) fireProgress.transform.SetParent(sortiePost, false);
                     }
                     else { FinishSortie(); return; }
                 }
@@ -293,10 +309,29 @@ public partial class WaveSpawner
         }
     }
 
+    // A single enemy between spawns is not the last enemy of the wave.
+    private Transform LastWaveEnemy()
+    {
+        if (!IsCombatActive || tutorialWave || activeEnemies.Count != 1) return null;
+        if (sortie == Sortie.Siege)
+        {
+            if (siegeBreak || siegeWave >= SiegeFinal || siegeRemaining > 0) return null;
+        }
+        else if (bossActivated || IsPairedBossWave || IsFinalBossWave || enemiesSpawnedInWave < EffectiveEnemyLimit)
+            return null;
+        var enemy = activeEnemies[0];
+        return enemy != null && enemy.activeInHierarchy ? enemy.transform : null;
+    }
+
     private void LateUpdate()
     {
-        if (sortiePointer != null)
-            PointToSortieTarget(sortie != Sortie.None && CanUpdateSortie ? SortieDestination() : null);
+        if (ActiveArena != this && sortiePointer == null) return;
+        bool hunting = !arenaCleared && (sortie == Sortie.None || sortie == Sortie.Siege);
+        Transform target = null;
+        if (ActiveArena == this && CanTrackObjective)
+            target = hunting ? LastWaveEnemy() : SortieDestination();
+        if (target != null && sortiePointer == null && arenaHint != null) BuildObjectivePointer();
+        if (sortiePointer != null) PointToSortieTarget(target, hunting);
     }
 
     public bool TryReflectSortieLaser(Vector2 from, Vector2 to, out Vector2 impact)
@@ -360,6 +395,9 @@ public partial class WaveSpawner
 
     private void ClearSortie()
     {
+        if (sortiePointer != null) Destroy(sortiePointer.gameObject);
+        sortiePointer = null;
+        pointedObjective = null;
         if (sortie == Sortie.None) return;
         if (sortie == Sortie.Weekly)
         {
@@ -375,8 +413,8 @@ public partial class WaveSpawner
         Prefs.DeleteKey(SortieClearCoinsKey);
         if (sortieWorld != null) { sortieWorld.gameObject.SetActive(false); Destroy(sortieWorld.gameObject); }
         if (sortieBanner != null) Destroy(sortieBanner.gameObject);
-        if (sortiePointer != null) Destroy(sortiePointer.gameObject);
-        sortieWorld = sortiePost = pointedCrystal = null;
+        sortieWorld = sortiePost = null;
+        fireZone = fireProgress = null;
         sortieTargets.Clear();
     }
 
@@ -407,17 +445,19 @@ public partial class WaveSpawner
         sortieHint.fontSizeMin = 17; sortieHint.fontSizeMax = 30;
         sortieHint.gameObject.SetActive(true);
         GameLocalization.Protect(sortieHint);
+    }
+
+    private void BuildObjectivePointer()
+    {
+        sortieCamera = Camera.main;
         sortiePointer = new GameObject("SortieDirection", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        sortiePointer.rectTransform.SetParent(parent, false);
+        sortiePointer.rectTransform.SetParent(arenaHint.transform.parent, false);
         sortiePointer.rectTransform.sizeDelta = new Vector2(42, 42);
         sortiePointer.sprite = Resources.Load<Sprite>("Sorties/Pointer");
         sortiePointer.preserveAspect = true; sortiePointer.raycastTarget = false; sortiePointer.enabled = false;
-        if (sortie == Sortie.Breach)
-        {
-            var outline = sortiePointer.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(12, 25, 21, 245);
-            outline.effectDistance = new Vector2(3, -3);
-        }
+        var outline = sortiePointer.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color32(12, 25, 21, 245);
+        outline.effectDistance = new Vector2(3, -3);
     }
 
     private void RefreshSortieHud()
@@ -428,6 +468,7 @@ public partial class WaveSpawner
         string objective;
         string counter;
         float progress;
+        Color32 progressColor = new Color32(112, 211, 182, 255);
         if (arenaCleared)
         {
             objective = SortieCompletionText();
@@ -466,9 +507,17 @@ public partial class WaveSpawner
         }
         else if (Campfire)
         {
-            objective = "Держись у костра и отгоняй врагов";
-            if (sortie == Sortie.Embers) objective = delivered == 0 ? "Защити первый костёр" : "Защити второй костёр";
+            if (fireContested) objective = "Костёр гаснет! Отгони врагов";
+            else if (!guardingFire) objective = sortie != Sortie.Embers ? "Войди в круг у костра"
+                : delivered == 0 ? "Войди в круг у первого костра" : "Войди в круг у второго костра";
+            else objective = sortie != Sortie.Embers ? "Держись у костра и отгоняй врагов"
+                : delivered == 0 ? "Защити первый костёр" : "Защити второй костёр";
             counter = Mathf.FloorToInt(signalTime) + "/" + FireDuration; progress = signalTime / FireDuration;
+            if (fireContested) progressColor = new Color32(235, 99, 69, 255);
+            else if (!guardingFire) progressColor = new Color32(240, 191, 91, 255);
+            ArenaFeature.DrawRing(fireZone, GuardRadius, 1, true,
+                fireContested ? new Color32(132, 43, 29, 215) : new Color32(27, 55, 48, 185));
+            ArenaFeature.DrawRing(fireProgress, GuardRadius, progress, progress > 0, progressColor);
         }
         else
         {
@@ -479,7 +528,7 @@ public partial class WaveSpawner
         }
         if (waveNumberText != null) waveNumberText.text = GameLocalization.Text(SortieTitle(sortie));
         if (waveTimerText != null) waveTimerText.text = counter;
-        if (waveTimerImage != null) { waveTimerImage.fillAmount = Mathf.Clamp01(progress); waveTimerImage.color = new Color32(112, 211, 182, 255); }
+        if (waveTimerImage != null) { waveTimerImage.fillAmount = Mathf.Clamp01(progress); waveTimerImage.color = progressColor; }
         if (sortieHint != null) sortieHint.text = arenaCleared ? objective : GameLocalization.Text(objective);
     }
 
@@ -507,46 +556,53 @@ public partial class WaveSpawner
         return reward + "\n" + string.Format(GameLocalization.Text("Открыта вылазка «{0}»"), next);
     }
 
-    private void PointToSortieTarget(Transform target)
+    private void PointToSortieTarget(Transform target, bool hunting)
     {
-        if (sortieCamera == null || target == null)
+        if (sortieCamera == null || target == null || (Campfire && guardingFire && !arenaCleared))
         {
             sortiePointer.enabled = false;
             return;
         }
-        bool crystal = (Rift || IsWinter(sortie) && sortie != Sortie.Siege) && !arenaCleared;
+        bool guide = !IsVeteranSortie || arenaCleared;
         Vector3 projected = sortieCamera.WorldToScreenPoint(target.position);
         Vector2 point = projected;
-        Rect safe = Screen.safeArea;
+        Rect safe = sortieCamera.targetTexture == null ? Screen.safeArea : sortieCamera.pixelRect;
         float inset = Mathf.Min(safe.width, safe.height) * .06f;
         // Keep the larger marker in the playfield, away from the status counters and touch controls.
-        Rect area = crystal
-            ? new Rect(safe.xMin + safe.width * .2f, safe.yMin + safe.height * .30f, safe.width * .60f, safe.height * .43f)
+        Rect area = guide
+            ? new Rect(safe.xMin + safe.width * .26f, safe.yMin + safe.height * .35f, safe.width * .48f, safe.height * .36f)
             : new Rect(safe.position + Vector2.one * inset, safe.size - Vector2.one * (2f * inset));
         Vector2 half = area.size * .5f;
         Vector2 delta = point - area.center;
         float ratio = Mathf.Max(Mathf.Abs(delta.x) / Mathf.Max(1, half.x), Mathf.Abs(delta.y) / Mathf.Max(1, half.y));
-        sortiePointer.enabled = projected.z > 0f && (crystal || ratio > 1f);
+        sortiePointer.enabled = projected.z > 0f && (hunting ? !safe.Contains(point) : guide || ratio > 1f);
         if (!sortiePointer.enabled) return;
+        sortiePointer.color = hunting ? new Color32(255, 153, 114, 255) : Color.white;
 
         var canvas = sortiePointer.canvas;
         var rect = sortiePointer.rectTransform;
         Vector2 marker = area.center + delta / Mathf.Max(1f, ratio);
         float size = 42f;
-        if (crystal)
+        if (guide)
         {
-            float gap = CrystalArrowSize * canvas.scaleFactor * .58f + safe.height * .035f;
-            Vector2 above = point + Vector2.up * gap, below = point - Vector2.up * gap;
-            if (area.Contains(above)) marker = above;
-            else if (area.Contains(below)) marker = below;
-            else marker = area.center + Vector2.ClampMagnitude(marker - area.center, Mathf.Max(0f, delta.magnitude - gap));
-
-            if (pointedCrystal != target)
+            if (pointedObjective != target)
             {
-                crystalArrowPulseUntil = pointedCrystal == null ? 0f : Time.unscaledTime + CrystalArrowPulse;
-                pointedCrystal = target;
+                objectivePulseUntil = pointedObjective == null ? 0f : Time.unscaledTime + ObjectiveArrowPulse;
+                pointedObjective = target;
             }
-            size = CrystalArrowSize * Mathf.SmoothStep(1f, 1.24f, (crystalArrowPulseUntil - Time.unscaledTime) / CrystalArrowPulse);
+            size = ObjectiveArrowSize * Mathf.SmoothStep(1f, 1.24f, (objectivePulseUntil - Time.unscaledTime) / ObjectiveArrowPulse);
+            float gap = size * canvas.scaleFactor * .58f + safe.height * .035f;
+            Vector2 above = point + Vector2.up * gap, below = point - Vector2.up * gap;
+            Vector2 hero = sortieCamera.WorldToScreenPoint(arenaPlayer.transform.position);
+            // On a head-on approach an arrow above a crate can cover the soldier.
+            if (area.Contains(above) && (above - hero).sqrMagnitude >= gap * gap) marker = above;
+            else if (area.Contains(below) && (below - hero).sqrMagnitude >= gap * gap) marker = below;
+            else
+            {
+                var side = point + (point.x >= hero.x ? Vector2.right : Vector2.left) * gap;
+                marker = area.Contains(side) ? side :
+                    area.center + Vector2.ClampMagnitude(marker - area.center, Mathf.Max(0f, delta.magnitude - gap));
+            }
         }
         rect.sizeDelta = Vector2.one * size;
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)rect.parent, marker,

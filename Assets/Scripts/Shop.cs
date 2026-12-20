@@ -237,9 +237,31 @@ public class Shop : Sounds
     {
         for (int i = 0; i < shopItems.Length && i < buyButtons.Length; i++)
         {
-            if (shopItems[i].itemType != ItemType.PoitionHeal || buyButtons[i] == null) continue;
+            if (buyButtons[i] == null) continue;
+            var item = shopItems[i];
             var info = buyButtons[i].transform.parent.Find("ItemInfo")?.GetComponent<TextMeshProUGUI>();
-            if (info != null) info.text = $"Восстановление {player.PotionHealAmount:0.##} HP · {shopItems[i].itemValue}";
+#if LAST_SOLDIER_RUSTORE
+            if (item.itemType == ItemType.ArrowPiercing)
+            {
+                var icon = ItemIcon(i);
+                if (icon != null) { icon.sprite = RuStoreMenu.PiercingBolt; icon.color = Color.white; }
+            }
+            if (info == null) continue;
+            string effect = item.itemType switch
+            {
+                ItemType.Arrow => $"Урон стрелы {crossbowController.ArrowDamage(0)}",
+                ItemType.ArrowPoison => "Отравляют цель",
+                ItemType.ArrowHoly => "Против красных врагов",
+                ItemType.ArrowPiercing => $"До {crossbowController.arrowPrefabs[3].GetComponent<ArrowDef>().maxEnemyHits} целей за выстрел",
+                ItemType.Mirorr => "Возврат в лагерь",
+                ItemType.PoitionHeal => $"+{player.PotionHealAmount:0.##} HP за зелье",
+                _ => null
+            };
+            if (effect != null) info.text = $"{item.itemValue:N0} шт. · в запасе {Stock(item):N0}\n{effect}";
+#else
+            if (item.itemType == ItemType.PoitionHeal && info != null)
+                info.text = $"Восстановление {player.PotionHealAmount:0.##} HP · {item.itemValue}";
+#endif
         }
     }
 
@@ -468,6 +490,8 @@ public class Shop : Sounds
         }
     }
 
+    private Image ItemIcon(int index) => buyButtons[index].transform.parent.Find("ItemIcon")?.GetComponent<Image>();
+
     public void BuyItem(int itemIndex)
     {
         if (!TipsManager.AllowsGoods(itemIndex)) return;
@@ -476,7 +500,7 @@ public class Shop : Sounds
         selectedItem = itemIndex;
         selectedQuantity = 1;
         quantityTitle.text = ItemTitle(item.itemType);
-        var icon = buyButtons[itemIndex].transform.parent.Find("ItemIcon")?.GetComponent<Image>();
+        var icon = ItemIcon(itemIndex);
         if (icon != null) quantityIcon.sprite = icon.sprite;
         quantityPanel.SetActive(true);
         RefreshQuantity();
@@ -583,6 +607,9 @@ public class Shop : Sounds
         PlaySound(sounds.Length > 0 ? sounds[0] : null, volume:1, destroyed:false);
         GameProgress.SaveNow();
         CloseQuantity();
+#if LAST_SOLDIER_RUSTORE
+        RefreshGoodsDetails();
+#endif
         upgradeShop?.RefreshOffers();
         TipsManager.Report(TipsManager.GuideAction.Purchase);
     }

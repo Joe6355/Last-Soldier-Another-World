@@ -41,6 +41,7 @@ public class Beka : MonoBehaviour
         public int maxPurchases;      // 0 — без ограничения
         public int arrowType;
         public bool IsMaxed => purchaseCount >= (maxPurchases > 0 ? maxPurchases : int.MaxValue);
+        public int ArrowDamageBonus(int extraLevels = 0) => Mathf.RoundToInt(itemValue * (purchaseCount + extraLevels));
 
         public int CurrentPrice
         {
@@ -232,8 +233,14 @@ public class Beka : MonoBehaviour
         if (item.itemType == UpgradeItemType.PotionHealing)
             return $"Лечение {player.PotionHealAmount:0.##} → {player.PotionHealAmount + item.itemValue:0.##} HP\nУровень {item.purchaseCount:N0} · +{item.itemValue:0.##} HP";
         if (item.itemType == UpgradeItemType.Shotgun || item.itemType == UpgradeItemType.Automatic)
+        {
+            if (MobileControls.IsTouchDevice)
+                return item.itemType == UpgradeItemType.Shotgun
+                    ? "3 стрелы веером\nОтпусти «Огонь» для залпа"
+                    : "Удерживай «Огонь»\nВеди пальцем, чтобы целиться";
             return item.IsMaxed ? "Режим разблокирован"
                 : item.itemType == UpgradeItemType.Shotgun ? "3 стрелы за выстрел\nКлавиша 2 после покупки" : "Огонь при удержании ЛКМ\nКлавиша 3 после покупки";
+        }
         if (item.itemType == UpgradeItemType.TypeDamage || item.itemType == UpgradeItemType.ArrowSpeed || item.itemType == UpgradeItemType.ReloadSpeed)
         {
             var bow = player.crossbowController;
@@ -243,15 +250,25 @@ public class Beka : MonoBehaviour
                 : $"{bow.ShotInterval(item.arrowType):0.000} → {bow.ShotInterval(item.arrowType,1,next):0.000} с";
             return $"{values}\nУровень {item.purchaseCount} / {item.maxPurchases}";
         }
+        if (item.itemType == UpgradeItemType.ArrowDamage)
+        {
+            // Fractional upgrades round the cumulative bonus. Show when damage actually changes.
+            int damage = player.crossbowController.arrowPrefabs[0].GetComponent<ArrowDef>().damage;
+            string currentDamage = $"Урон {damage} · ур. {item.purchaseCount:N0}";
+            if (item.itemValue <= 0 || item.IsMaxed) return currentDamage;
+            int bonus = item.ArrowDamageBonus();
+            int limit = Mathf.CeilToInt(1f / item.itemValue) + 1;
+            if (item.maxPurchases > 0) limit = Mathf.Min(limit, item.maxPurchases - item.purchaseCount);
+            int ahead = 1;
+            while (ahead < limit && item.ArrowDamageBonus(ahead) == bonus) ahead++;
+            int gain = item.ArrowDamageBonus(ahead) - bonus;
+            return gain > 0 ? $"{currentDamage}\n+{gain} на уровне {item.purchaseCount + ahead:N0}" : currentDamage;
+        }
         float current = item.itemType == UpgradeItemType.MaxHP ? player.maxHp
             : item.itemType == UpgradeItemType.ShieldMax ? player.ShieldMaxValue
             : item.itemType == UpgradeItemType.StaminaMax ? player.maxStamina
-            : item.itemType == UpgradeItemType.MoveSpeed ? player.originalMoveSpeed
-            : player.crossbowController.arrowPrefabs[0].GetComponent<ArrowDef>().damage;
-        float increment = item.itemType == UpgradeItemType.ArrowDamage
-            ? Mathf.RoundToInt(item.itemValue * (item.purchaseCount + 1)) - Mathf.RoundToInt(item.itemValue * item.purchaseCount)
-            : item.itemValue;
-        return $"{current:0.##} → {current + increment:0.##}\nУровень {item.purchaseCount:N0} · +{item.itemValue:0.##}";
+            : player.originalMoveSpeed;
+        return $"{current:0.##} → {current + item.itemValue:0.##}\nУровень {item.purchaseCount:N0} · +{item.itemValue:0.##}";
     }
 
     // Покупка по нажатию на кнопку
@@ -370,9 +387,7 @@ public class Beka : MonoBehaviour
                 player.IncreasePotionHealing(item.itemValue);
                 break;
             case UpgradeItemType.ArrowDamage:
-                int dmgAdd = Mathf.RoundToInt(item.itemValue * (item.purchaseCount + 1))
-                    - Mathf.RoundToInt(item.itemValue * item.purchaseCount);
-                player.IncreaseArrowDamage(dmgAdd);
+                player.IncreaseArrowDamage(item.ArrowDamageBonus(1) - item.ArrowDamageBonus());
                 break;
             case UpgradeItemType.Shotgun:
             case UpgradeItemType.Automatic:

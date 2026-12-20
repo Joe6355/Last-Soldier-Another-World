@@ -23,6 +23,9 @@ public class CrossbowController : Sounds
     [SerializeField] private Image[] modeIndicators = System.Array.Empty<Image>();
     public int SelectedArrowIndex => selectedArrowIndex;
     public int ShootingMode => shootingMode;
+    internal const int ShotgunSize = 3;
+    public int ArrowsPerShot => shootingMode == 2 ? ShotgunSize : 1;
+    public bool HasAmmo => GetArrowCount(selectedArrowIndex) >= ArrowsPerShot;
     public int GetArrowCount(int typeIndex) => typeIndex >= 0 && typeIndex < arrowCounts.Length ? arrowCounts[typeIndex] : 0;
 
     [SerializeField] private MobileControls mobileControls;
@@ -48,7 +51,6 @@ public class CrossbowController : Sounds
         firingOwner = GetComponentInParent<PlayerController>();
         firingPivot = firingOwner != null ? firingOwner.transform : null;
         LoadArrowCounts();
-        UpdateArrowCountsUI();
         UpdateArrowTypeIndicator();
 
         UpdateModeText(); // Показываем «Обычный режим» при старте
@@ -56,7 +58,6 @@ public class CrossbowController : Sounds
 
     private void Update()
     {
-        UpdateArrowCountsUI();
         if (!GameProgress.IsReady || YG.YG2.isPauseGame || Time.timeScale == 0f || mobileControls != null && mobileControls.UseTouch)
         {
             return;
@@ -77,34 +78,25 @@ public class CrossbowController : Sounds
     public void Shoot(Vector2? aimDirection = null)
     {
         if (!TipsManager.Allows(TipsManager.GuideAction.Fire) || !aimDirection.HasValue && TipsManager.BlocksShot(Input.mousePosition)) return;
-        if (!GameProgress.IsReady || !canShoot || !IsModeUnlocked(shootingMode) || YG.YG2.isPauseGame || Time.timeScale == 0f || Time.time < nextShotTime || arrowCounts[selectedArrowIndex] <= 0) return;
+        if (!GameProgress.IsReady || !canShoot || !IsModeUnlocked(shootingMode) || YG.YG2.isPauseGame || Time.timeScale == 0f || Time.time < nextShotTime || !HasAmmo) return;
         // UI reacts on mouse release; also block the press used to open the shop.
         if (!aimDirection.HasValue && mobileControls != null && !mobileControls.UseTouch
             && mobileControls.IsPointerOverInteraction(Input.mousePosition)) return;
         Vector2 direction = aimDirection.HasValue && aimDirection.Value.sqrMagnitude > .0001f
             ? aimDirection.Value.normalized : (Vector2)firePoint.up;
 
-        switch (shootingMode)
+        int count = ArrowsPerShot;
+        nextShotTime = Time.time + ShotInterval(selectedArrowIndex, shootingMode);
+        arrowCounts[selectedArrowIndex] -= count;
+        SaveArrowCounts();
+        firingOwner?.FaceTouchShot(direction);
+        for (int i = 0; i < count; i++)
         {
-            case 1:
-            case 3:
-                nextShotTime = Time.time + ShotInterval(selectedArrowIndex, shootingMode);
-                arrowCounts[selectedArrowIndex]--;
-                SaveArrowCounts();
-                firingOwner?.FaceTouchShot(direction);
-                FireArrow(ShotOrigin(direction), direction, selectedArrowIndex);
-                UpdateArrowCountsUI();
-                break;
-
-            case 2:
-                if (arrowCounts[selectedArrowIndex] < 3) return;
-                nextShotTime = Time.time + ShotInterval(selectedArrowIndex, shootingMode);
-                arrowCounts[selectedArrowIndex] -= 3;
-                SaveArrowCounts();
-                FireShotgun(selectedArrowIndex, direction);
-                UpdateArrowCountsUI();
-                break;
+            GetShotPath(direction, i, out var origin, out var heading);
+            FireArrow(origin, heading, selectedArrowIndex);
         }
+        PlaySound(sounds.Length > 0 ? sounds[0] : null, volume: 1, destroyed: true);
+        UpdateArrowCountsUI(selectedArrowIndex);
     }
 
     private void FireArrow(Vector3 spawnPos, Vector2 direction, int type)
@@ -119,19 +111,19 @@ public class CrossbowController : Sounds
         var projectile = arrow.GetComponent<ArrowDef>();
         projectile.IgnoreOwnerCollisions(ownerColliders);
         projectile.damage = ArrowDamage(type);
-        PlaySound(sounds.Length > 0 ? sounds[0] : null, volume: 1, destroyed: true);
         Rigidbody2D rb = arrow.GetComponent<Rigidbody2D>();
         rb.AddForce(direction * ArrowSpeed(type), ForceMode2D.Impulse);
     }
 
-    private void FireShotgun(int type, Vector2 direction)
+    // Both the reticle and the projectiles use the same muzzle offset and spread.
+    internal void GetShotPath(Vector2 direction, int index, out Vector3 origin, out Vector2 heading)
     {
-        firingOwner?.FaceTouchShot(direction);
-        Vector3 right = new Vector2(direction.y, -direction.x);
-        Vector3 origin = ShotOrigin(direction);
-        FireArrow(origin - right * offsetX, Quaternion.Euler(0, 0, +10) * direction, type);
-        FireArrow(origin, direction, type);
-        FireArrow(origin + right * offsetX, Quaternion.Euler(0, 0, -10) * direction, type);
+        int lane = index - ArrowsPerShot / 2;
+        origin = ShotOrigin(direction);
+        heading = direction;
+        if (lane == 0) return;
+        origin += new Vector3(direction.y, -direction.x, 0f) * (lane * offsetX);
+        heading = Quaternion.Euler(0, 0, -10f * lane) * direction;
     }
 
     private Vector3 ShotOrigin(Vector2 direction)
@@ -239,11 +231,11 @@ public class CrossbowController : Sounds
         modeText.color = new Color(modeText.color.r, modeText.color.g, modeText.color.b, 0f);
     }
 
-    private void UpdateArrowCountsUI()
+    private void UpdateArrowCountsUI(int changed = -1)
     {
         for (int i = 0; i < arrowCounts.Length; i++)
         {
-            arrowCountsText[i].text = FormatArrowCount(arrowCounts[i]);
+            if (changed < 0 || changed == i) arrowCountsText[i].text = FormatArrowCount(arrowCounts[i]);
         }
     }
 
@@ -262,7 +254,7 @@ public class CrossbowController : Sounds
         {
             arrowCounts[typeIndex] = (int)System.Math.Min(int.MaxValue, System.Math.Max(0L, (long)arrowCounts[typeIndex] + amount));
             SaveArrowCounts();
-            UpdateArrowCountsUI();
+            UpdateArrowCountsUI(typeIndex);
         }
     }
 
@@ -295,6 +287,7 @@ public class CrossbowController : Sounds
             {
                 if (int.TryParse(counts[i], out int count)) arrowCounts[i] = Mathf.Max(0, count);
             }
+            UpdateArrowCountsUI();
         }
         else
         {

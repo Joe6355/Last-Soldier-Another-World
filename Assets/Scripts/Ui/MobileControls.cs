@@ -56,6 +56,11 @@ public class MobileControls : MonoBehaviour
     private const float DefaultControlSize = .90f;
     private bool controlsReturnToSettings;
     private RectTransform ammoRow;
+    private Image firePlate, fireIcon, fireThumb;
+    private TMP_Text fireCaption;
+    private Image[] arrowIcons;
+    private ManualAimGuide aimGuide;
+    private static readonly Color EmptyPlate = new Color32(123, 51, 42, 255);
     internal static float BossHudBottom { get; private set; }
     private bool? showingPatrolControls;
 #else
@@ -293,13 +298,60 @@ public class MobileControls : MonoBehaviour
         RuStoreMenu.Frame(movement.transform.Find("FloatingBase"), true);
         foreach (var slot in directArrowButtons) RuStoreMenu.Frame(slot.transform);
         RuStoreMenu.StyleFieldActions(pauseButton, utilityButton);
-        aim.GetComponent<Image>().color = GoldColor;
-        aim.transform.Find("Caption").GetComponent<TMP_Text>().color = new Color32(18, 35, 32, 255);
+        firePlate = aim.GetComponent<Image>();
+        fireIcon = aim.transform.Find("WeaponIcon").GetComponent<Image>();
+        fireCaption = aim.transform.Find("Caption").GetComponent<TMP_Text>();
+        firePlate.color = GoldColor;
+        fireCaption.color = new Color32(18, 35, 32, 255);
+        fireCaption.fontSizeMax = 19;
+        fireCaption.enableWordWrapping = false;
+        fireThumb = aim.transform.Find("Thumb").GetComponent<Image>();
+        fireThumb.rectTransform.sizeDelta = Vector2.one * 16f;
+        fireThumb.color = ink;
         dashButton.image.color = healButton.image.color = ink;
         var modeRect = (RectTransform)modeButton.transform;
         modeRect.sizeDelta = new Vector2(modeRect.sizeDelta.x, 54f);
         ammoRow = (RectTransform)directArrowButtons[0].transform.parent;
         ammoRow.anchorMin = ammoRow.anchorMax = modeRect.anchorMin = modeRect.anchorMax = new Vector2(.55f, 0);
+        arrowIcons = new Image[directArrowButtons.Length];
+        for (int i = 0; i < arrowIcons.Length; i++)
+            arrowIcons[i] = directArrowButtons[i].transform.Find("ArrowIcon").GetComponent<Image>();
+        if (arrowIcons.Length > 3) arrowIcons[3].sprite = RuStoreMenu.PiercingBolt;
+        if (IsMenuPreview) return;
+        displayedArrow = -1;
+        aimGuide = new GameObject("ManualAim", typeof(RectTransform), typeof(ManualAimGuide)).GetComponent<ManualAimGuide>();
+        aimGuide.gameObject.layer = gameplayControls.layer;
+        aimGuide.enabled = false;
+        var rect = aimGuide.rectTransform;
+        rect.SetParent(gameplayControls.transform, false);
+        rect.SetAsFirstSibling();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+    }
+
+    private void RefreshFireButton(CrossbowController bow)
+    {
+        bool ready = bow.HasAmmo;
+        fireIcon.sprite = arrowIcons[bow.SelectedArrowIndex].sprite;
+        fireIcon.enabled = ready;
+        fireThumb.enabled = ready;
+        firePlate.color = ready ? GoldColor : EmptyPlate;
+        fireCaption.color = ready ? new Color32(18, 35, 32, 255) : new Color32(255, 242, 207, 255);
+        fireCaption.text = ready ? "Огонь" : bow.GetArrowCount(bow.SelectedArrowIndex) == 0
+            ? "Нет\nстрел" : $"Нужно\n{bow.ArrowsPerShot} стрелы";
+        fireCaption.fontSizeMax = ready ? 19 : 23;
+        fireCaption.rectTransform.anchoredPosition = new Vector2(0, ready ? 25 : 64);
+        fireCaption.rectTransform.sizeDelta = new Vector2(94, ready ? 25 : 62);
+    }
+
+    private void LateUpdate()
+    {
+        if (aimGuide == null) return;
+        bool show = aim.IsManualAim && CanControl && gameCamera != null && player.crossbowController.canShoot
+            && player.crossbowController.HasAmmo && TipsManager.Allows(TipsManager.GuideAction.Fire);
+        if (aimGuide.enabled != show) aimGuide.enabled = show;
+        if (show) aimGuide.Draw(gameCamera, this, player.crossbowController, aim.LastDirection);
     }
 
     // Both touch controls and the boss HUD use the same normalized safe area,
@@ -420,19 +472,32 @@ public class MobileControls : MonoBehaviour
         healButton.interactable = player.PotionCount > 0 && player.hp < player.maxHp && !WaveSpawner.WeeklyBlocks(TipsManager.GuideAction.Heal);
         if (mirrorButton != null) mirrorButton.interactable = player.MirrorCount > 0;
         var bow = player.crossbowController;
+        bool weaponChanged = displayedArrow != bow.SelectedArrowIndex || displayedMode != bow.ShootingMode;
         for (int i = 0; i < directArrowCounts.Length; i++)
         {
             int count = bow.GetArrowCount(i);
-            if (displayedArrowCounts[i] != count)
+            int previous = displayedArrowCounts[i];
+            if (previous != count)
             {
                 displayedArrowCounts[i] = count;
                 directArrowCounts[i].text = CrossbowController.FormatArrowCount(count);
             }
-            if (displayedArrow != bow.SelectedArrowIndex)
+            if (weaponChanged || previous != count && (count < bow.ArrowsPerShot || previous < bow.ArrowsPerShot))
             {
                 directArrowSelection[i].color = i == bow.SelectedArrowIndex ? GoldColor : PanelColor;
                 directArrowCounts[i].color = i == bow.SelectedArrowIndex
                     ? new Color32(20, 43, 38, 255) : new Color32(244, 240, 223, 255);
+#if LAST_SOLDIER_RUSTORE
+                if (arrowIcons == null) continue;
+                bool enough = count >= bow.ArrowsPerShot;
+                arrowIcons[i].color = enough ? Color.white : new Color(1f, 1f, 1f, .52f);
+                if (!enough)
+                {
+                    if (i == bow.SelectedArrowIndex) directArrowSelection[i].color = EmptyPlate;
+                    directArrowCounts[i].color = new Color32(255, 200, 156, 255);
+                }
+                if (i == bow.SelectedArrowIndex) RefreshFireButton(bow);
+#endif
             }
         }
         displayedArrow = bow.SelectedArrowIndex;
@@ -443,7 +508,7 @@ public class MobileControls : MonoBehaviour
         if (displayedMode != bow.ShootingMode)
         {
             displayedMode = bow.ShootingMode;
-            modeLabel.text = displayedMode == 1 ? "Одиночный" : displayedMode == 2 ? "Дробовик" : "Автоогонь";
+            modeLabel.text = displayedMode == 1 ? "Одиночный" : displayedMode == 2 ? $"Дробовик ×{bow.ArrowsPerShot}" : "Автоогонь";
         }
     }
     private void RefreshHud(bool touch, bool safeChanged)
@@ -634,6 +699,9 @@ public class MobileControls : MonoBehaviour
     }
 
     private bool ClearShot(Vector2 origin, Vector2 point, MonoBehaviour target)
+        => float.IsPositiveInfinity(FirstObstacle(origin, point, false, target));
+
+    internal float FirstObstacle(Vector2 origin, Vector2 point, bool stopAtEnemy, MonoBehaviour target = null)
     {
         int count = Physics2D.LinecastNonAlloc(origin, point, sightHits);
         for (int i = 0; i < count; i++)
@@ -641,10 +709,10 @@ public class MobileControls : MonoBehaviour
             var collider = sightHits[i].collider;
             if (collider == null || collider.isTrigger || collider.GetComponentInParent<PlayerController>() == player
                 || collider.GetComponentInParent<ArrowDef>() != null || collider.CompareTag("Projectile")) continue;
-            var enemy = ArrowDef.FindEnemy(collider);
-            if (enemy == null && collider.transform != target.transform) return false;
+            if (target != null && collider.transform == target.transform) continue;
+            if (stopAtEnemy || ArrowDef.FindEnemy(collider) == null) return sightHits[i].distance;
         }
-        return true;
+        return float.PositiveInfinity;
     }
 
     private void OpenControlsFromPause()

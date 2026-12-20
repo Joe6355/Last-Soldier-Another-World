@@ -490,7 +490,14 @@ public sealed class ArenaFeature : MonoBehaviour
         }
     }
 
-    private static void DrawRing(LineRenderer line, float distance, float progress, bool visible, Color color)
+    // Reuse the outpost's ground material and sorting layers without copying its capture logic.
+    internal void CopyCaptureRings(Transform parent, out LineRenderer zone, out LineRenderer arc)
+    {
+        zone = zoneRing != null ? Instantiate(zoneRing, parent, false) : null;
+        arc = progressArc != null ? Instantiate(progressArc, parent, false) : null;
+    }
+
+    internal static void DrawRing(LineRenderer line, float distance, float progress, bool visible, Color color)
     {
         if (line == null) return;
         line.enabled = visible;
