@@ -74,6 +74,9 @@ public static partial class HomesteadChecks
             case "skills": steps = Learn(); break;
             case "dash": steps = CombatSkill(); break;
             case "movie": steps = Film(); break;
+            case "playback": steps = MoviePlayback(); break;
+            case "arena": steps = NoTrading(); break;
+            case "traversal": steps = FieldTrip(); break;
             case "ambience": steps = EnvironmentCheck(); break;
             case "week": case "again": steps = Reopen(); break;
             default: steps = SmokeSteps(); break;

@@ -233,21 +233,38 @@ public static partial class HomesteadChecks
         }
         Warp(start);
         var ring = new List<GameObject>();
-        for (int i = 0; i < 8; i++)
+        var names = new[] { "SlimeTrue", "SceletSheld", "SceletMag", "HealerEnemy", "HolyOrc", "HolyGhost", "HolySlime", "Bomber" };
+        for (int i = 0; i < names.Length; i++)
         {
-            var enemy = new GameObject("QA enclosure", typeof(CircleCollider2D), typeof(Enemy));
-            enemy.GetComponent<CircleCollider2D>().radius = .25f;
-            enemy.transform.position = start + new Vector2(Mathf.Cos(i * Mathf.PI / 4), Mathf.Sin(i * Mathf.PI / 4)) * .82f;
-            enemy.GetComponent<Enemy>().enabled = false;
-            Field(enemy.GetComponent<Enemy>(), "attackStyle", Enemy.AttackStyle.Club);
+            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Enemy/" + names[i] + ".prefab");
+            var enemy = Object.Instantiate(asset, start + new Vector2(i * 2 - 7, 5), Quaternion.identity);
+            var target = ArrowDef.FindEnemy(enemy.transform);
+            Expect(target != null && enemy.GetComponents<Collider2D>().Any(c => !c.isTrigger && c.enabled),
+                "Solid ring member " + names[i] + " " + target);
             ring.Add(enemy);
+        }
+        // Run Start on every prefab before arranging it. Even disabled scripts
+        // can receive contact callbacks, e.g. a slime exploding against the player.
+        yield return 3;
+        Warp(start);
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var enemy = ring[i];
+            var at = start + new Vector2(Mathf.Cos(i * Mathf.PI / 4), Mathf.Sin(i * Mathf.PI / 4)) * 1.02f;
+            if (enemy.TryGetComponent(out Rigidbody2D rigid))
+            {
+                rigid.bodyType = RigidbodyType2D.Kinematic;
+                rigid.velocity = Vector2.zero;
+                rigid.position = at;
+            }
+            enemy.transform.position = at;
         }
         Physics2D.SyncTransforms();
         touch.RecordShotDirection(Vector2.right);
         Tap("LastDash");
         yield return 10;
-        Expect(hero.transform.position.x > start.x + 1.72f, "Left a ring of eight solid Enemy colliders " + hero.transform.position);
-        foreach (var enemy in ring) Object.Destroy(enemy);
+        Expect(hero.transform.position.x > start.x + 1.72f, "Left a ring of eight solid game prefabs " + hero.transform.position);
+        foreach (var enemy in ring) if (enemy != null) Object.Destroy(enemy);
         float remaining = home.DashRemaining;
         hero.TakeDamage(9999);
         yield return 6;

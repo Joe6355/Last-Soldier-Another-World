@@ -76,6 +76,20 @@ public static class LocalizationChecks
                     Check(menu.SettingsPanel.GetComponentsInChildren<LanguageSelector>().Length == 1, "One selector in main settings");
                     CheckLanguageCard(menu.SettingsPanel);
                     Capture("localization-menu-en.png");
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                    // RuStore groups the existing offline attribution and policy under About.
+                    var about = menu.SettingsPanel.GetComponentsInChildren<Button>().Single(b => b.name == "About");
+                    Check(!RuStoreMenu.IsOverlayOpen && about.interactable, "About does not block settings on entry");
+                    about.onClick.Invoke();
+                    var documents = UnityEngine.Object.FindObjectsOfType<TMP_Text>().Single(t => t.name == "Documents");
+                    var licenses = Resources.Load<TextAsset>("AssetCredits");
+                    Check(RuStoreMenu.IsOverlayOpen && licenses != null && !string.IsNullOrWhiteSpace(licenses.text)
+                        && documents.text.Contains(licenses.text) && documents.text.StartsWith("Version "),
+                        "About contains the offline credits and English version heading");
+                    Capture("localization-credits-en.png");
+                    UnityEngine.Object.FindObjectsOfType<Button>().Single(b => b.name == "CloseAbout").onClick.Invoke();
+                    Check(!RuStoreMenu.IsOverlayOpen && menu.SettingsPanel.activeInHierarchy, "About returns to settings");
+#else
                     var creditsPanel = Get<GameObject>(menu.SettingsPanel.GetComponentInChildren<LanguageSelector>(), "creditsPanel");
                     Check(!creditsPanel.activeSelf, "Asset credits do not block settings on entry");
                     menu.SettingsPanel.transform.Find("LanguageSelector/AssetCredits").GetComponent<Button>().onClick.Invoke();
@@ -89,6 +103,7 @@ public static class LocalizationChecks
                     Capture("localization-credits-en.png");
                     creditsPanel.transform.Find("CloseCredits").GetComponent<Button>().onClick.Invoke();
                     Check(!creditsPanel.activeSelf, "Closing attribution returns to settings");
+#endif
                     menu.CloseSettings(); menu.ShowRating(); GameLocalization.SetSelection("ru"); menu.CloseRating();
                     GameLocalization.SetSelection("en"); menu.ShowRating(); GameLocalization.RefreshAll();
                     foreach (var row in UnityEngine.Object.FindObjectsOfType<LeaderboardRow>())
@@ -201,6 +216,25 @@ public static class LocalizationChecks
     private static void CheckLanguageCard(GameObject settings)
     {
         Canvas.ForceUpdateCanvases();
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        var card = (RectTransform)settings.GetComponentInChildren<LanguageSelector>().transform;
+        var corners = new Vector3[4];
+        card.GetWorldCorners(corners);
+        var bounds = (RectTransform)card.parent;
+        Check(corners.All(p => bounds.rect.Contains((Vector2)bounds.InverseTransformPoint(p))),
+            "Language choice fits the RuStore settings viewport");
+        float end = card.rect.xMin;
+        float title = ((RectTransform)card.Find("LanguageTitle")).anchorMin.y;
+        foreach (string name in new[] { "Choose_auto", "Choose_ru", "Choose_en" })
+        {
+            var node = (RectTransform)card.Find(name);
+            node.GetWorldCorners(corners);
+            var local = corners.Select(p => card.InverseTransformPoint(p)).ToArray();
+            Check(local.All(p => p.x >= end - .1f && p.x <= card.rect.xMax + .1f && p.y >= card.rect.yMin - .1f &&
+                p.y < card.rect.yMin + title * card.rect.height), "Language control fits below title without overlap: " + name);
+            end = local.Max(p => p.x);
+        }
+#else
         var card = settings.transform.Find("LanguageSelector").GetComponent<RectTransform>();
         if (settings.scene.name == "Menu")
         {
@@ -221,6 +255,7 @@ public static class LocalizationChecks
             Check(local.Max(p => p.y) <= lastBottom + .1f, "Language card controls do not overlap: " + name);
             lastBottom = local.Min(p => p.y);
         }
+#endif
     }
     private static void CatalogChecks()
     {

@@ -195,7 +195,9 @@ public sealed partial class CampHomestead
         if (c == null || c.attachedRigidbody == bodyCollider.attachedRigidbody) return false;
         if (c.TryGetComponent<Portal>(out _)) return true;
         if (c.TryGetComponent<DeadZone>(out _)) return !crimsonDash;
-        if (c.isTrigger || c.GetComponentInParent<Enemy>() != null) return false;
+        // Slimes, shield skeletons and healers use independent controllers.
+        // Use the same target classification as the actual crossbow.
+        if (c.isTrigger || ArrowDef.FindEnemy(c) != null) return false;
         return true;
     }
 

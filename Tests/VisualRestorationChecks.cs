@@ -169,7 +169,14 @@ public static class VisualRestorationChecks
                 player.TakeDamage(2);
                 Check(player.hp == health && playerAudio.isPlaying, "Blocked hit plays the shield impact sound");
                 shieldPointer = Press(shield, 80); shield.OnPointerUp(shieldPointer); playerAudio.Stop();
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                // The red gate added since this check requires 2000 MMR.
+                // A new guest uses the green arena entrance.
+                var portal = GameObject.Find("PortalA").GetComponent<Portal>();
+                Check(portal.IsUnlocked && portal.linkedPortal != null, "Ordinary portal is open to new players");
+#else
                 var portal = UnityEngine.Object.FindObjectsOfType<Portal>().First(p => p.linkedPortal != null);
+#endif
                 var expected = portal.linkedPortal.position + (Vector3)portal.offset;
                 var trigger = typeof(Portal).GetMethod("TryTeleport", BindingFlags.NonPublic | BindingFlags.Instance);
                 trigger.Invoke(portal, new object[] { player.GetComponent<Collider2D>() });

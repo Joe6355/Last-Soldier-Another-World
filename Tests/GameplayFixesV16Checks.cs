@@ -192,8 +192,13 @@ public static class GameplayFixesV16Checks
                     Next(7); break;
                 case 7:
                     if (Time.time - began < rewardDelay + .3f) return;
-                    Check(player.totalCoins == coinsBefore + 250 && stats.countBossDead == bossesBefore + 1,
-                        "Dedicated slime boss grants exactly 250 bonus coins and one boss kill");
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                    const int bonus = 500; // Existing RuStore double reward on the normal arena.
+#else
+                    const int bonus = 250;
+#endif
+                    Check(player.totalCoins == coinsBefore + bonus && stats.countBossDead == bossesBefore + 1,
+                        "Dedicated slime boss grants exactly " + bonus + " bonus coins and one boss kill");
                     Call(wave, "CompleteWave", true);
                     Check(wave.ActiveEnemyCount == 0, "Boss defeat clears escorts before the intermission");
                     Call(wave, "StartWave", 9, false); Next(8); break;

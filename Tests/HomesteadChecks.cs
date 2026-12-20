@@ -28,6 +28,7 @@ public static partial class HomesteadChecks
     static int afterFrame, warnings;
     static double deadline, heartbeat;
     static bool ending;
+    static string runtimeError;
     static PlayerController hero;
     static MobileControls touch;
     static Ui ui;
@@ -77,13 +78,15 @@ public static partial class HomesteadChecks
         if (type == LogType.Error && stack.Contains("YG.EditorScr.Server/<ReadFileFromURL>") &&
             (text.StartsWith("Server info request") || text.StartsWith("The information for the PluginYG2 was not uploaded")))
         { warnings++; return; }
-        if (type == LogType.Assert || type == LogType.Exception || type == LogType.Error)
-            End(false, text + "\n" + stack);
+        // Exiting from inside a physics or a video callback can deadlock the editor.
+        if (runtimeError == null && (type == LogType.Assert || type == LogType.Exception || type == LogType.Error))
+            runtimeError = text + "\n" + stack;
     }
 
     static void Tick()
     {
         if (ending) return;
+        if (runtimeError != null) { End(false, runtimeError); return; }
         if (EditorApplication.timeSinceStartup > deadline) { End(false, "Timeout"); return; }
         if (EditorApplication.isPaused && warnings > 0) EditorApplication.isPaused = false;
         if (EditorApplication.timeSinceStartup >= heartbeat)
@@ -147,6 +150,7 @@ public static partial class HomesteadChecks
             Prefs.SetInt("GuidedTutorial.v1.Done", 1);
             Prefs.SetInt("GuidedTutorial.v1.ArenaDone", 1);
             Prefs.SetInt("Coins", 2040);
+            if (Task == "arena") Prefs.SetInt("potionCount", 120);
             Prefs.SetInt("Winter2027.Weather", 1);
             Prefs.SetString("ArrowCounts", "30,17,30,5");
             GameProgress.SaveNow();

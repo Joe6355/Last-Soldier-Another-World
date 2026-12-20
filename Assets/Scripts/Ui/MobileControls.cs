@@ -465,12 +465,12 @@ public class MobileControls : MonoBehaviour
         else
 #endif
         {
-        interactButton.gameObject.SetActive(editing || CanUseGameplayUi && !portrait && (merchant || chest != null));
-        if (!interactionLabelReady || displayedMerchant != merchant)
-        {
-            interactionLabelReady = true; displayedMerchant = merchant;
-            interactLabel.text = merchant ? "Торговец" : "Открыть сундук";
-        }
+            interactButton.gameObject.SetActive(editing || CanUseGameplayUi && !portrait && (merchant || chest != null));
+            if (!interactionLabelReady || displayedMerchant != merchant)
+            {
+                interactionLabelReady = true; displayedMerchant = merchant;
+                interactLabel.text = merchant ? "Торговец" : "Открыть сундук";
+            }
         }
 #if LAST_SOLDIER_RUSTORE
         bool patrol = !editingLayout && TipsManager.IsFirstPatrolActive;

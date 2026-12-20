@@ -176,6 +176,16 @@ public static class PortalTutorialChecks
                     else if (Mathf.Max(a.r,a.g,a.b) - Mathf.Min(a.r,a.g,a.b) < 12 && a.r > 20)
                     { stone++; CheckPixel(Mathf.Abs(a.r-b.r) < 3 && Mathf.Abs(a.g-b.g) < 3 && Mathf.Abs(a.b-b.b) < 3, "Neutral stone pixel was tinted"); }
                 }
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                // portalRings1_16 is the fully closed frame. There is only stone
+                // on the source sheet. Recolouring must not invent any light.
+                if (spriteRenderer.sprite.name == "portalRings1_16")
+                {
+                    Check(stone > 100 && glow == 0 && original.SequenceEqual(crimson),
+                        "Closed portal keeps the original stone and has no artificial glow");
+                    continue;
+                }
+#endif
                 Check(stone > 100 && glow > 10, "Original stone preserved; magic alone recolored: " + clip.name + "/" + index);
             }
         }
