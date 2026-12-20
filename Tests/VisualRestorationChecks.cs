@@ -191,8 +191,18 @@ public static class VisualRestorationChecks
                 typeof(PlayerController).GetField("mirrorRemainder", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(player, 1);
                 // Isolate the completion sound from the already verified combat interruption path.
                 typeof(PlayerController).GetField("invulnerableUntil", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(player, Time.time + 10f);
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                // A previous run may have consumed the last charge. The fixture restores
+                // it above between updates, so refresh the real button before the tap.
+                mobile.RefreshLayout();
+#endif
                 Get<GameObject>(mobile, "utilitiesPanel").SetActive(true);
-                mirror = Get<TouchControl>(mobile, "mirror"); mirrorPointer = Press(mirror, 79);
+                mirror = Get<TouchControl>(mobile, "mirror");
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                Check(mobile.CanControl && mirror.isActiveAndEnabled && mirror.GetComponent<UnityEngine.UI.Button>().IsInteractable(),
+                    "A restored mirror charge enables the touch button");
+#endif
+                mirrorPointer = Press(mirror, 79);
                 began = Time.time; phase = 10;
             }
             else if (phase == 10)
