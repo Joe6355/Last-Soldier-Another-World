@@ -380,6 +380,9 @@ public class PlayerController : Sounds
     // ===========================
     private void Movement()
     {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (CampHomestead.Current != null && CampHomestead.Current.StepDash(rb)) return;
+#endif
         if (!TipsManager.Allows(TipsManager.GuideAction.Move))
         {
             if (anim != null) anim.SetBool("IsMoving", false);
@@ -698,12 +701,21 @@ public class PlayerController : Sounds
 
     public bool TryDash()
     {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (CampHomestead.Current != null && CampHomestead.Current.IsDashing) return false;
+#endif
         if (!TipsManager.Allows(TipsManager.GuideAction.Dash)) return false;
         if (!GameProgress.IsReady || YG.YG2.isPauseGame || Time.timeScale <= 0f || IsAwaitingRevive || hp <= 0f || !CanDash) return false;
         Vector2 dashDirection = mobileControls != null && mobileControls.UseTouch
             ? (mobileControls.Movement.sqrMagnitude > .001f ? mobileControls.Movement.normalized : mobileControls.AimDirection)
             : ((Vector2)cam.ScreenToWorldPoint(Input.mousePosition) - rb.position).normalized;
-        rb.position += dashDirection * dashDistance;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        var camp = CampHomestead.Current;
+        if (camp != null && camp.AtHome)
+            rb.position += dashDirection * camp.LimitCampDash(rb.position, dashDirection, dashDistance);
+        else
+#endif
+            rb.position += dashDirection * dashDistance;
 
         // Тратим стамину
         stamina -= dashCost;

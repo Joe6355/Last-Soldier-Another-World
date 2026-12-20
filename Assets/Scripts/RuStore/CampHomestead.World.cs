@@ -1,0 +1,253 @@
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+using System.Collections.Generic;
+using UnityEngine;
+
+public sealed partial class CampHomestead
+{
+    // A preview only changes sprite bindings. It cannot add a collider to live
+    // gameplay, consume stock or animate a bird out of its proposed enclosure.
+    sealed class Prop
+    {
+        public CampPiece piece;
+        public SpriteRenderer art, glow;
+        public SpriteRenderer[] sprouts;
+        public BoxCollider2D solid;
+        public Animator bird;
+        public float wait;
+        public Vector2 destination;
+        public bool ghost, valid;
+    }
+
+    readonly List<Prop> props = new List<Prop>();
+    readonly List<SpriteRenderer> edges = new List<SpriteRenderer>();
+    readonly List<int> edgeKinds = new List<int>();
+    readonly List<CampPiece> links = new List<CampPiece>();
+    readonly System.Random garden = new System.Random();
+    SpriteRenderer cabin, lantern, houseLight, doorLight, trader, badge;
+    List<Vector2> route;
+    int waypoint, stop, activeProps;
+    float rest;
+    bool returning;
+
+    SpriteRenderer SpriteAt(string title, Sprite sprite, Vector2 pos, float depth, Transform parent = null)
+    {
+        var go = new GameObject(title, typeof(SpriteRenderer));
+        go.transform.SetParent(parent != null ? parent : world.transform, false);
+        go.transform.localPosition = new Vector3(pos.x, pos.y, depth);
+        var art = go.GetComponent<SpriteRenderer>();
+        art.sprite = sprite;
+        return art;
+    }
+
+    SpriteRenderer Glow(Transform target, Vector2 offset, float width)
+    {
+        var glow = SpriteAt("Warm light", CampArt.Glow, offset, -.14f, target);
+        glow.transform.localScale = Vector3.one * width;
+        return glow;
+    }
+
+    void BuildWorld()
+    {
+        cabin = SpriteAt("Cabbage trader's house", CampArt.House(false), new Vector2(-9.25f, 1.49f), -3);
+        var wall = cabin.gameObject.AddComponent<BoxCollider2D>();
+        wall.size = Cabin.size;
+        wall.offset = Cabin.center - (Vector2)cabin.transform.position;
+        lantern = SpriteAt("Porch lamp", CampArt.Item(CampKind.Lamp, 0, true), new Vector2(-10.34f, .95f), -3.24f);
+        houseLight = Glow(cabin.transform, new Vector2(.46f, -.34f), 2.3f);
+        doorLight = Glow(lantern.transform, new Vector2(0, .12f), 3.4f);
+        foreach (Rect bank in Banks)
+        for (int i = 0; i < bank.width; i++)
+        {
+            int kind = i == 0 ? 2 : i == bank.width - 1 ? 3 : i % 2;
+            edgeKinds.Add(kind);
+            edges.Add(SpriteAt("Terrace", CampArt.Verge(kind, WinterFestival.Winter),
+                new Vector2(bank.x + .5f + i, bank.center.y), -2.15f));
+        }
+        trader = SpriteAt("Cabbage trader", CampArt.Trader(0), Door, -3.72f);
+        badge = SpriteAt("Market", CampArt.Sign, new Vector2(.54f, .44f), -.7f, trader.transform);
+        badge.transform.localScale = Vector3.one * .82f;
+    }
+
+    void Render(CampLayout plan, List<CampPiece> preview, bool valid)
+    {
+        activeProps = 0;
+        links.Clear();
+        links.AddRange(plan.pieces);
+        if (preview != null) links.AddRange(preview);
+        foreach (var p in links)
+        {
+            bool ghost = activeProps >= plan.pieces.Count;
+            if (props.Count <= activeProps)
+                props.Add(new Prop { art = SpriteAt("Camp item", null, p.pos, -3) });
+            Prop prop = props[activeProps++];
+            prop.piece = p;
+            prop.ghost = ghost;
+            prop.valid = valid;
+            prop.art.gameObject.SetActive(true);
+            if (prop.bird != null) prop.bird.enabled = false;
+            float z = p.kind == CampKind.Path ? -2.22f : p.kind == CampKind.Chicken ? -3.6f :
+                p.kind == CampKind.Gate ? -3.35f : -3 + .009f * p.pos.y;
+            prop.art.transform.position = new Vector3(p.pos.x, p.pos.y + CampArt.Rise(p.kind), z);
+            prop.art.flipX = false;
+            prop.art.sprite = p.kind == CampKind.Path ? CampArt.Path(CampLayout.Sides(p, links), p.pos) :
+                CampArt.Item(p.kind, p.turn, Lit(p));
+            if (CampLayout.Solid(p.kind) && !ghost && editor == null)
+            {
+                if (prop.solid == null) prop.solid = prop.art.gameObject.AddComponent<BoxCollider2D>();
+                prop.solid.enabled = true;
+                prop.solid.size = CampLayout.Size(p.kind, p.turn);
+                prop.solid.offset = Vector2.down * CampArt.Rise(p.kind);
+            }
+            else if (prop.solid != null) prop.solid.enabled = false;
+            if (p.kind == CampKind.Bed && prop.sprouts == null)
+            {
+                prop.sprouts = new SpriteRenderer[CabbageMarket.Slots];
+                for (int j = 0; j < prop.sprouts.Length; j++)
+                    prop.sprouts[j] = SpriteAt("Cabbage", null, Vector2.zero, -.06f, prop.art.transform);
+            }
+            if (p.kind == CampKind.Lamp && prop.glow == null)
+                prop.glow = Glow(prop.art.transform, new Vector2(0, .14f), 3.25f);
+            if (p.kind == CampKind.Chicken && !ghost && editor == null)
+            {
+                prop.destination = p.pos;
+                prop.wait = .8f + (float)garden.NextDouble();
+                if (CampArt.ChickenController != null)
+                {
+                    if (prop.bird == null) prop.bird = prop.art.gameObject.AddComponent<Animator>();
+                    prop.bird.runtimeAnimatorController = CampArt.ChickenController;
+                    prop.bird.enabled = true;
+                    prop.bird.SetTrigger("Idle");
+                }
+            }
+            Shade(prop);
+        }
+        for (int i = activeProps; i < props.Count; i++) props[i].art.gameObject.SetActive(false);
+        RefreshCrops();
+    }
+
+    void RefreshCrops()
+    {
+        for (int i = 0; i < activeProps; i++)
+        {
+            Prop prop = props[i];
+            if (prop.sprouts == null) continue;
+            CampPiece p = prop.piece;
+            for (int j = 0; j < prop.sprouts.Length; j++)
+            {
+                var sprout = prop.sprouts[j];
+                int stage = p.kind == CampKind.Bed ? Market.Stage(p.planted[j]) : 0;
+                sprout.enabled = stage > 0;
+                if (stage == 0) continue;
+                sprout.sprite = CampArt.Crop(stage - 1);
+                sprout.transform.localPosition = Quaternion.Euler(0, 0, p.turn * 90f) * Vector3.right *
+                    ((j - 1) * .4375f) + new Vector3(0, .055f, -.06f);
+                sprout.color = prop.art.color;
+            }
+        }
+    }
+
+    void ReturnToDoor()
+    {
+        route = null;
+        stop = waypoint = 0;
+        rest = 3.5f;
+        returning = evening;
+        trader.transform.position = new Vector3(Door.x, Door.y, -3.72f);
+        trader.sprite = CampArt.Trader(0);
+        trader.flipX = false;
+    }
+
+    void WalkTrader()
+    {
+        if (returning != evening)
+        {
+            returning = evening;
+            route = null;
+            rest = 0;
+            stop = 0;
+        }
+        Vector2 pos = trader.transform.position;
+        if (route == null)
+        {
+            if (returning && pos == Door || (rest -= Time.deltaTime) > 0f) return;
+            stop = returning ? 0 : (stop + 1) % Walk.Length;
+            route = ground.Route(Layout, pos, Walk[stop]);
+#if UNITY_EDITOR
+            if (BlockRouteForTests) route = null;
+#endif
+            if (route == null) { ReturnToDoor(); return; }
+            waypoint = 0;
+        }
+        // Stop to talk if approached. Never block or push the player.
+        if ((pos - (Vector2)transform.position).sqrMagnitude < 1.85f && !returning)
+        {
+            trader.sprite = CampArt.Trader(0);
+            return;
+        }
+        Vector2 next = Vector2.MoveTowards(pos, route[waypoint], Time.deltaTime * (returning ? 1.35f : .82f));
+        trader.transform.position = new Vector3(next.x, next.y, -3.72f);
+        trader.sprite = CampArt.Trader((int)(Time.time * 5));
+        if (Mathf.Abs(next.x - pos.x) > .001f) trader.flipX = next.x < pos.x;
+        if (next != route[waypoint] || ++waypoint < route.Count) return;
+        trader.sprite = CampArt.Trader(0);
+        route = null;
+        rest = 3.8f;
+    }
+
+    // The existing roaming livestock have no solid body. If a player saves
+    // a prop under one, nudge it clear once so its next circle cast can start.
+    void ClearPasture()
+    {
+        foreach (var animal in FindObjectsOfType<Animals>())
+        {
+            Vector2 start = animal.transform.position;
+            if (!Hill.Contains(start) || !animal.TryGetComponent(out SpriteRenderer sprite)) continue;
+            float radius = Mathf.Max(.25f, sprite.bounds.extents.y + .12f);
+            if (ground.CanRoam(Layout, start, start, radius)) continue;
+            for (int i = 0; i < 128; i++)
+            {
+                float angle = Mathf.PI * (i % 16) / 8;
+                Vector2 to = start + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (.45f * (1 + i / 16));
+                if (!ground.CanRoam(Layout, to, to, radius) || (to - (Vector2)transform.position).sqrMagnitude < .72f) continue;
+                animal.transform.position = new Vector3(to.x, to.y, animal.transform.position.z);
+                if (animal.TryGetComponent(out Rigidbody2D body)) body.position = to;
+                break;
+            }
+        }
+    }
+
+    void WalkBirds()
+    {
+        for (int i = 0; i < activeProps; i++)
+        {
+            Prop prop = props[i];
+            if (prop.piece.kind != CampKind.Chicken || (prop.wait -= Time.deltaTime) > 0) continue;
+            Vector2 pos = prop.art.transform.position;
+            if (pos == prop.destination)
+            {
+                prop.wait = .7f;
+                for (int attempt = 0; attempt < 7; attempt++)
+                {
+                    float angle = (float)garden.NextDouble() * 2 * Mathf.PI;
+                    float distance = .24f + (float)garden.NextDouble() * 1.13f;
+                    Vector2 next = prop.piece.pos + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                    if ((pos - next).sqrMagnitude < .04f || !ground.CanRoam(Layout, pos, next)) continue;
+                    prop.destination = next;
+                    prop.art.flipX = next.x > pos.x;
+                    prop.wait = 0;
+                    if (prop.bird != null) prop.bird.SetTrigger("Walk");
+                    break;
+                }
+            }
+            else
+            {
+                pos = Vector2.MoveTowards(pos, prop.destination, .51f * Time.deltaTime);
+                prop.art.transform.position = new Vector3(pos.x, pos.y, -3.6f);
+                if (pos != prop.destination) continue;
+                prop.wait = 1.1f + (float)garden.NextDouble() * 2;
+                if (prop.bird != null) prop.bird.SetTrigger(garden.Next(2) == 0 ? "Idle" : "Eat");
+            }
+        }
+    }
+}
+#endif

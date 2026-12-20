@@ -456,6 +456,10 @@ public sealed partial class RuStoreMenu : MonoBehaviour
         }
         if (overlay == null) return;
         overlay.SetActive(false); Destroy(overlay); overlay = null;
+#if UNITY_ANDROID
+        marketWindow = null;
+        if (CampHomestead.Current != null) CampHomestead.Current.DialogClosed();
+#endif
         Time.timeScale = savedTimeScale; AudioListener.pause = savedAudioPause;
     }
     private static RectTransform Node(Transform parent, string name, float left, float bottom, float right, float top)

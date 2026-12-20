@@ -23,6 +23,11 @@ public class MobileControls : MonoBehaviour
     [SerializeField] private GameObject rotateHint;
     [SerializeField] private TouchControl movement, aim, shield, mirror, view;
     [SerializeField] private Button dashButton, healButton, modeButton, interactButton, pauseButton, utilityButton;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    internal RectTransform CampHudParent => gameplayControls.GetComponent<RectTransform>();
+    internal RectTransform DashAnchor => dashButton.GetComponent<RectTransform>();
+    private string campAction;
+#endif
     [SerializeField] private GameObject utilitiesPanel;
     [SerializeField] private Button[] directArrowButtons = System.Array.Empty<Button>();
     [SerializeField] private TextMeshProUGUI[] directArrowCounts = System.Array.Empty<TextMeshProUGUI>();
@@ -448,11 +453,24 @@ public class MobileControls : MonoBehaviour
         gameplayControls.SetActive(active || editing);
         bool merchant = shop.IsPlayerInRange || trainer.IsPlayerInRange;
         var chest = touch ? AvailableChest() : null;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        string action = !editing && active && !merchant && chest == null && CampHomestead.Current != null
+            ? CampHomestead.Current.Interaction : null;
+        if (action != campAction) { campAction = action; interactionLabelReady = false; }
+        if (action != null)
+        {
+            interactButton.gameObject.SetActive(true);
+            if (!interactionLabelReady) { interactLabel.text = action; interactionLabelReady = true; }
+        }
+        else
+#endif
+        {
         interactButton.gameObject.SetActive(editing || CanUseGameplayUi && !portrait && (merchant || chest != null));
         if (!interactionLabelReady || displayedMerchant != merchant)
         {
             interactionLabelReady = true; displayedMerchant = merchant;
             interactLabel.text = merchant ? "Торговец" : "Открыть сундук";
+        }
         }
 #if LAST_SOLDIER_RUSTORE
         bool patrol = !editingLayout && TipsManager.IsFirstPatrolActive;
@@ -595,6 +613,9 @@ public class MobileControls : MonoBehaviour
         ResetInput();
         if (shop.IsPlayerInRange) shop.OpenShop();
         else if (trainer.IsPlayerInRange) trainer.OpenShop();
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        else if (campAction != null && CampHomestead.Current != null) CampHomestead.Current.Interact(campAction);
+#endif
         else if (UseTouch) AvailableChest()?.Interact();
     }
     private void OpenPause()

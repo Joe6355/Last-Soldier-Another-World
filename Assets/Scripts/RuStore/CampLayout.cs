@@ -96,8 +96,14 @@ public sealed class CampLayout
         // Corner posts meet at a shared endpoint. Parallel pieces and crossings still collide.
         if (Rail(a.kind) && Rail(b.kind) && ((a.turn ^ b.turn) & 1) != 0)
             return Mathf.Abs(Mathf.Abs(delta.x) - .5f) > .001f || Mathf.Abs(Mathf.Abs(delta.y) - .5f) > .001f;
-        if (a.kind == CampKind.Gate && b.kind == CampKind.Path || b.kind == CampKind.Gate && a.kind == CampKind.Path)
-            return delta.sqrMagnitude > .0001f;
+        if (a.kind == CampKind.Path && Rail(b.kind) || b.kind == CampKind.Path && Rail(a.kind))
+        {
+            var rail = a.kind == CampKind.Path ? b : a;
+            // A path at a corner gate meets the perpendicular return rail
+            // on its edge. The 9 cm post overhang isn't a road crossing.
+            if (Mathf.Abs((rail.turn & 1) == 0 ? delta.y : delta.x) >= .499f) return false;
+            return rail.kind != CampKind.Gate || delta.sqrMagnitude > .0001f;
+        }
         return true;
     }
 }
@@ -234,7 +240,7 @@ public sealed class CampGround
         return route;
     }
 
-    public bool CanRoam(CampLayout plan, Vector2 from, Vector2 to)
+    public bool CanRoam(CampLayout plan, Vector2 from, Vector2 to, float radius = .14f)
     {
         // Gates let people through, but stay closed for the birds.
         int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) / .12f));
@@ -243,7 +249,7 @@ public sealed class CampGround
             var p = Vector2.Lerp(from, to, i / (float)steps);
             if (!bounds.Contains(p) || walkable != null && !walkable(p)) return false;
             foreach (var piece in plan.pieces)
-                if ((CampLayout.Solid(piece.kind) || piece.kind == CampKind.Gate) && Inside(piece, p, .14f)) return false;
+                if ((CampLayout.Solid(piece.kind) || piece.kind == CampKind.Gate) && Inside(piece, p, radius)) return false;
         }
         return true;
     }

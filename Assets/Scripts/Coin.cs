@@ -66,6 +66,9 @@ public class Coin: Sounds
         if (lootPlayer != null) beingAttracted = lootPlayer.TryAttractLoot(rb, beingAttracted);
 
     }
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    internal void CollectOnDash(Collider2D player) => OnTriggerEnter2D(player);
+#endif
     private void OnTriggerEnter2D(Collider2D coll)
     {
         if (!collected && coll.CompareTag("Player"))

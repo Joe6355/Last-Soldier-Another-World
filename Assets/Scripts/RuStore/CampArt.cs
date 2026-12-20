@@ -6,6 +6,7 @@ public static partial class CampArt
 {
     static readonly Sprite[,] pieces = new Sprite[(int)CampKind.Chicken + 1, 4];
     static readonly Sprite[] paths = new Sprite[16], crops = new Sprite[3], traders = new Sprite[2], houses = new Sprite[4], lamps = new Sprite[4];
+    static Sprite eastTrail, northTrail;
     static readonly Sprite[,] banks = new Sprite[2, 4];
     static Sprite sign, seeds, glow, dash, chicken;
     static RuntimeAnimatorController chickenController;
@@ -36,7 +37,19 @@ public static partial class CampArt
     }
 
     // Neighbours in world coordinates, starting at east and rotating counterclockwise.
-    public static Sprite Path(int sides) { Prepare(); return paths[sides & 15]; }
+    public static Sprite Path(int sides, Vector2 pos = default)
+    {
+        Prepare();
+        // Break up long runs of identical gravel without changing appearance after save/reload.
+        if (sides == 5 || sides == 10)
+        {
+            int phase = (Mathf.FloorToInt(pos.x) + 3 * Mathf.FloorToInt(pos.y)) & 7;
+            if (phase == 1 || phase == 3 || phase == 4 || phase == 6)
+                return sides == 5 ? eastTrail : northTrail;
+        }
+        return paths[sides & 15];
+    }
+
     // 0 and 1 tile together, 2 and 3 taper off at the west and east ends respectively.
     public static Sprite Verge(int variant, bool snow) { Prepare(); return banks[snow ? 1 : 0, variant & 3]; }
     public static Sprite Crop(int stage) { Prepare(); return crops[Mathf.Clamp(stage, 0, 2)]; }
@@ -111,12 +124,14 @@ public static partial class CampArt
             pieces[(int)CampKind.Lamp, i] = Add("Lamp" + i, Lantern(i, false), 26);
             lamps[i] = Add("Lamp lit" + i, Lantern(i, true), 26);
         }
+        sign = Add("Cabbage sign", Marker(), 32);
         for (int i = 0; i < 4; i += 2) pieces[(int)CampKind.Bed, i] = Add("Bed" + i, Bed(i), 32);
         for (int i = 0; i < 2; i++) traders[i] = Add("Grocer" + i, Grocer(i), 32);
         for (int i = 0; i < 16; i++) paths[i] = Add("Footpath" + i, Trail(i), 24);
+        eastTrail = Add("Worn trail E", Trail(5, true), 24);
+        northTrail = Add("Worn trail N", Trail(10, true), 24);
         pieces[(int)CampKind.Path, 0] = pieces[(int)CampKind.Path, 2] = paths[5];
         pieces[(int)CampKind.Path, 1] = pieces[(int)CampKind.Path, 3] = paths[10];
-        sign = Add("Cabbage sign", Marker(), 32);
         for (int i = 0; i < 4; i += 2) pieces[(int)CampKind.Bench, i] = Add("Bench" + i, Seat(i), 28);
         seeds = Add("Seed packet", Packet(), 32);
         dash = Add("Last dash", Speed(), 32);
@@ -147,8 +162,8 @@ public static partial class CampArt
             'U' => Rgb(0xd5b674), 'Y' => Rgb(0xf1e0a2), 'A' => Rgb(0xe8b86a), 'P' => Rgb(0xf5ebd2),
             'F' => Rgb(0xe8b796), 'N' => Rgb(0x262b44), 'n' => Rgb(0x202439),
             ':' => Rgb(0x102b24, 64), '_' => Rgb(0x18202c, 114),
-            '1' => Rgb(0x775033, 105), '2' => Rgb(0xb18c5a, 185), '3' => Rgb(0xc4a078, 233),
-            '4' => Rgb(0xd5b98c), '5' => Rgb(0xe4cc9e),
+            '0' => Rgb(0x896446, 40), '1' => Rgb(0x896446, 82), '2' => Rgb(0xb18c5a, 166),
+            '3' => Rgb(0xc4a078, 227), '4' => Rgb(0xd5b98c), '5' => Rgb(0xe4cc9e),
             // Ground and weathered rock colours from Sprits/Map/sheet.
             '6' => Rgb(0x70c0a0), '7' => Rgb(0x40b080), '8' => Rgb(0x18a068),
             'H' => Rgb(0xb89088, 215), 'I' => Rgb(0x987070, 220), 'J' => Rgb(0x805858, 200), 'K' => Rgb(0x604050, 156),
@@ -203,6 +218,20 @@ public static partial class CampArt
         public void Mirror()
         {
             for (int i = stride; i < pixels.Length - stride; i += stride) System.Array.Reverse(pixels, i, stride);
+        }
+
+        public Tile Turn(int turn)
+        {
+            if (turn == 0) return this;
+            var result = turn == 2 ? new Tile(width, height) : new Tile(height, width);
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                if (turn == 1) result[y, width - 1 - x] = this[x, y];
+                else if (turn == 2) result[width - 1 - x, height - 1 - y] = this[x, y];
+                else result[height - 1 - y, x] = this[x, y];
+            }
+            return result;
         }
 
         // Carry edge colours into the atlas gutter so joined tiles stay flush at fractional zoom levels.

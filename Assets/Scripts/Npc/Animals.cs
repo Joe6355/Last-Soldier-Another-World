@@ -72,12 +72,19 @@ public class Animals : Sounds
         {
             if (NextStep(out var target))
             {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                var yard = CampHomestead.Current?.Layout;
+#endif
                 animal.flipX = target.x > transform.position.x;
                 animator.SetTrigger("Walk");
                 float speed = 0;
                 while (true)
                 {
                     yield return tick;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                    // A new fence may now intersect the old grazing route.
+                    if (CampHomestead.Current != null && yard != CampHomestead.Current.Layout) break;
+#endif
                     Vector2 position = body != null ? body.position : (Vector2)transform.position;
                     float remaining = Vector2.Distance(position, target);
                     if (remaining <= stopDistance) break;

@@ -122,6 +122,11 @@ public static class CampLayoutChecks
         Check(draft.Preview(CampKind.Gate, point, point) && draft.Replacing && draft.Apply() &&
             draft.Plan.Count(CampKind.Fence) == 4 && draft.Plan.Count(CampKind.Gate) == 1 && draft.Cost == 0,
             "replace a single section with gate, cancel pending extra rail");
+        Check(draft.Preview(CampKind.Path, point, point) && draft.Apply(),
+            "path can meet the gate beside a perpendicular return rail");
+        Check(!draft.Preview(CampKind.Path, point - Vector2.right, point - Vector2.right),
+            "road still cannot cross a solid section");
+        draft.Undo();
         point = new Vector2(1.04f, -.52f);
         Check(draft.Preview(CampKind.Fence, point, point, 1) && draft.preview[0].pos == new Vector2(1, -.5f),
             "join post to existing fence");

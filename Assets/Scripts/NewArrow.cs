@@ -19,6 +19,9 @@ public class NewArrow : MonoBehaviour
     [SerializeField] private int typeArrow;
 
 
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    internal void CollectOnDash(Collider2D player) => OnTriggerEnter2D(player);
+#endif
     private void OnTriggerEnter2D(Collider2D collision)
     {
         if (!collected && crossbowController != null && collision.CompareTag("Player"))

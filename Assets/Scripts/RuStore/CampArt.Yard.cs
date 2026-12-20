@@ -8,35 +8,34 @@ public static partial class CampArt
     {
         var p = new Tile(24, 10);
         bool second = variant == 1;
-        int[] lip = second ? new[] { 3,3,3,3,4,4,4,4,3,3,3,2,2,2,2,2,3,3,3,4,4,3,3,3 }
-                           : new[] { 3,3,3,2,2,2,2,2,3,3,4,4,4,4,3,3,3,3,3,2,2,3,3,3 };
         for (int x = 0; x < 24; x++)
         {
             int cap = variant >= 2 ? Mathf.Max(0, 4 - x / 4) : 0;
-            int rim = cap > 0 ? 3 : lip[x];
-            int baseRow = 8 - cap + (cap == 0 && (second ? x >= 3 && x <= 7 : x >= 12 && x <= 17) ? 1 : 0);
+            int rim = second && x >= 10 && x <= 18 ? 4 : variant == 0 && x >= 5 && x <= 14 ? 2 : 3;
+            int baseRow = 8 - cap + (second && x >= 4 && x <= 14 ? 1 : 0);
             for (int y = rim - 2 + cap / 2; y <= baseRow; y++)
             {
                 char c = y == baseRow ? ':' : y == baseRow - 1 ? 'K' :
-                         y == rim - 2 ? (snow ? 'w' : '6') : y < rim ? (snow ? 'c' : '7') :
-                         y == rim ? (snow ? 'l' : '8') : y == rim + 1 ? 'J' : 'I';
+                         y < rim ? (snow ? 'c' : '7') : y == rim ? (snow ? 'l' : '8') :
+                         y == rim + 1 ? 'J' : 'I';
                 p.Dot(x, y, c);
             }
         }
         if (variant >= 2)
         {
-            p.Stamp(12, 5, "HHI..J..", ".I..JJI.");
+            p.Stamp(15, 2, snow ? "..www.." : "..666..");
+            p.Stamp(12, 5, "HHI...J.", ".I...JJ.");
             if (variant == 3) p.Mirror();
         }
         else if (second)
         {
-            p.Stamp(2, 5, "JJ.......J..HHHJ......", ".JHHHI...JJHIIJ..JJHH.", "..IIJ................");
-            p.Stamp(12, 2, snow ? "ccll...l" : "7788...8");
+            p.Stamp(6, 2, snow ? "ww..........ccww" : "66..........7766");
+            p.Stamp(2, 5, "...HHHI...........J..", "JJHHII..JJ..HHHH...JJ", "...IIJ..JJIIJ........");
         }
         else
         {
-            p.Stamp(2, 4, ".HHHJ.....", "HHIJJ.JJ.......H..H..", "...JJ....JHHH...JJ...", "...........IIJJJ.....");
-            p.Stamp(5, 2, snow ? "ccl.l" : "778.8");
+            p.Stamp(6, 1, snow ? "wwwww..ww......w" : "66666..66......6");
+            p.Stamp(3, 4, "....HHH...J.........", "IHH....J..J...HHI...", ".......JJ...HHIIJ...");
         }
         return p;
     }
@@ -77,23 +76,13 @@ public static partial class CampArt
             p.Stamp(x, y, ".ddd.", "dUUBd", "dUkBd", "dBBBd", "dTTTd", ".ddd.");
         // A small wooden row marker identifies orientation even when the bed is empty.
         p.Stamp(6, 0, "ddddddd", "dYYUYUd", "dBBBBBd", "dddtddd", "..dTd..", "...d...");
-        if (turn == 0) return p;
-        var result = turn == 2 ? new Tile(p.width, p.height) : new Tile(p.height, p.width);
-        for (int y = 0; y < p.height; y++)
-        for (int x = 0; x < p.width; x++)
-        {
-            if (turn == 1) result[y, p.width - 1 - x] = p[x, y];
-            else if (turn == 2) result[p.width - 1 - x, p.height - 1 - y] = p[x, y];
-            else result[p.height - 1 - y, x] = p[x, y];
-        }
-        return result;
+        return p.Turn(turn);
     }
 
-    // A worn, slightly irregular shoulder. The two terminal samples match across every adjacent tile.
-    static readonly int[] verge = { 0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, 0, 0, 0 };
-
-    static Tile Trail(int sides)
+    // The silhouette is continuous across tiles. Only the soil, loose pebbles and shoulder wear vary.
+    static Tile Trail(int sides, bool alternate = false)
     {
+        if (sides == 10) return Trail(5, alternate).Turn(1);
         var p = new Tile(24, 24);
         for (int y = 0; y < 24; y++)
         for (int x = 0; x < 24; x++)
@@ -104,20 +93,32 @@ public static partial class CampArt
             int distance = dx * dx + dy * dy;
             if (horizontal) distance = dy * dy;
             if (vertical) distance = Mathf.Min(distance, dx * dx);
-            int edge = 17 + (vertical && (!horizontal || dx < dy) ? verge[y] : verge[x]);
-            if (distance > (edge + 3) * (edge + 3)) continue;
-            char c = distance > (edge + 1) * (edge + 1) ? '1' :
-                     distance > (edge - 1) * (edge - 1) ? '2' :
-                     distance > (edge - 4) * (edge - 4) ? '3' : '4';
+            if (distance > 20 * 20) continue;
+            char c = distance > 18 * 18 ? '1' : distance > 16 * 16 ? '2' : distance > 13 * 13 ? '3' : '4';
             p.Dot(x, y, c);
         }
-        p.Stamp(7, 6, "55...4..3.", ".....5....", ".....55..3");
-        p.Stamp(13, 14, ".55...", "...3..");
-        p.Stamp(6, 12, "...5..", ".33...", ".4....", ".....5");
-        if ((sides & 4) != 0) p.Stamp(1, 16, "..5", ".33");
-        if ((sides & 2) != 0) p.Stamp(8, 1, "3...55", "...33.");
-        if ((sides & 1) != 0) p.Stamp(19, 8, "..3", ".55");
-        if ((sides & 8) != 0) p.Stamp(14, 20, "55.", "..3");
+        if (alternate)
+        {
+            p.Stamp(11, 2, ".000000..", "..111....", "..22..3..");
+            p.Stamp(3, 18, "4444.....", "..44..44.", "...3333..");
+            p.Stamp(4, 7, ".55......3", "...3......");
+            p.Stamp(14, 14, "...5..", ".33...");
+            p.Dot(8, 16, '5');
+        }
+        else
+        {
+            p.Stamp(7, 8, "....55..", ".....3..");
+            p.Stamp(10, 15, "5...3.", "...55.");
+            if ((sides & 4) != 0) p.Stamp(2, 13, ".3.", "..5");
+            if ((sides & 2) != 0) p.Stamp(8, 4, "3..55");
+            if ((sides & 1) != 0) p.Stamp(18, 7, "..3", ".55");
+            if ((sides & 8) != 0) p.Stamp(14, 20, "55.", "..3");
+            if (sides == 5)
+            {
+                p.Stamp(4, 3, "..3333....", "...44..444");
+                p.Stamp(13, 19, "...222..", "..11111.", ".00000..");
+            }
+        }
         return p;
     }
 

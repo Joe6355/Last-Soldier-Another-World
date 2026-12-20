@@ -61,6 +61,9 @@ public partial class Ui : MonoBehaviour
         playerController = FindObjectOfType<PlayerController>();
 #if LAST_SOLDIER_RUSTORE
         if (playerController != null) playerController.gameObject.AddComponent<WinterWorld>();
+#if UNITY_ANDROID
+        if (playerController != null) playerController.gameObject.AddComponent<CampHomestead>();
+#endif
 #endif
         // Главное меню использует те же настройки звука без запуска игрового уровня.
         if (playerController == null)
@@ -99,6 +102,9 @@ public partial class Ui : MonoBehaviour
     {
 #if LAST_SOLDIER_RUSTORE
         if (RuStoreMenu.HandleBack()) return;
+#if UNITY_ANDROID
+        if (CampHomestead.Current != null && CampHomestead.Current.HasDialog) return;
+#endif
 #endif
         UpdateWinterMusic();
         UpdateEncounterMusic();
