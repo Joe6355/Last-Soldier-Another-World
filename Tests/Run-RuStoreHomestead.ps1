@@ -2,7 +2,7 @@
 # Use the committed Android profile in a private project. No install, signing or device access.
 [CmdletBinding()]
 param(
-    [ValidateSet('Smoke','Full','Film','Admin')][string]$Suite = 'Full',
+    [ValidateSet('Smoke','Full','Film','Admin','Regression')][string]$Suite = 'Full',
     [string]$Unity
 )
 $ErrorActionPreference = 'Stop'
@@ -23,7 +23,10 @@ if ((Get-Item -LiteralPath $builds).Attributes -band [IO.FileAttributes]::Repars
     throw 'Builds must be a project-local folder'
 }
 $name = 'H' + [Guid]::NewGuid().ToString('N').Substring(0,8)
-$project = (New-Item -ItemType Directory -Path (Join-Path $builds $name)).FullName
+$fixture = (New-Item -ItemType Directory -Path (Join-Path $builds $name)).FullName
+$regression = $Suite -eq 'Regression'
+# Legacy checks write to ../ and ../../../Publishing/Previews. Both must stay in the fixture.
+$project = if ($regression) { (New-Item -ItemType Directory -Path "$fixture\R\U\P").FullName } else { $fixture }
 $report = Join-Path $project 'Builds\Results'
 $log = (New-Item -ItemType Directory -Path "$report\log").FullName
 New-Item -ItemType Directory -Path "$report\probe" | Out-Null
@@ -50,14 +53,40 @@ if ($Suite -eq 'Admin') {
     [IO.File]::WriteAllText("$project\ProjectSettings\ProjectSettings.asset", $settings, [Text.UTF8Encoding]::new($false))
 }
 $tests = (New-Item -ItemType Directory -Path "$project\Assets\Editor\HomesteadQA").FullName
-foreach ($file in (Get-ChildItem -LiteralPath "$project\Tests" -File)) {
-    if ($file.Name -match '^(HomesteadChecks(\.\w+)?|LocalizationChecks|CampLayoutChecks|CabbageMarketChecks)\.cs$') {
-        Copy-Item -LiteralPath $file.FullName -Destination $tests
-    }
-}
 'Isolated fixture only' | Set-Content -LiteralPath "$project\Builds\.homestead-disposable"
 $steps = [ordered]@{ Smoke='smoke' }
-if ($Suite -eq 'Admin') {
+if ($regression) {
+    $steps = [ordered]@{
+        'LegacyFontChecks.Run'='font'
+        'ReleaseAssetChecks.Run'='release-asset-checks'
+        'SpriteAtlasChecks.Run'='sprite-atlas-v18-checks'
+        'RuStoreChecks.Run'='startup'
+        'RuStoreChecks.RunGameplayChecks'='gameplay'
+        'RuStoreChecks.RunCrossbowChecks'='crossbow'
+        'RuStoreChecks.RunSortieChecks'='sorties'
+        'RuStoreChecks.RunWinterChecks'='winter'
+        'RuStoreChecks.RunHudProfile'='hud'
+        'CrimsonArenaChecks.Run'='crimson-v19-checks'
+        'HolyEnemyChecks.Run'='holy-v17-checks'
+        'ShaulaChecks.Run'='shaula-v24-checks'
+        'ShotgunChecks.Run'='shotgun-checks'
+        'PortalTutorialChecks.Run'='portal-v20-checks'
+        'LocalizationChecks.Run'='localization-checks'
+        'FriendlyDefeatChecks.Run'='friendly-defeat-checks'
+        'GameplayFixesV16Checks.Run'='gameplay-v16-checks'
+        'VisualRestorationChecks.Run'='visual-restoration-runtime'
+    }
+    New-Item -ItemType Directory -Path "$fixture\Publishing\Previews" | Out-Null
+    $manifests = 'Publishing/character-replacements.json','Publishing/interface-sprite-provenance.json','Publishing/holy-enemies-v17-assets.json'
+    git -C $root -c core.autocrlf=false archive --format=tar $gitHead -- $manifests | tar.exe -xf - -C $fixture
+    if ($LASTEXITCODE) { throw 'Could not extract the committed asset manifests' }
+    # This atlas alone was recorded with Windows line endings. ReleaseAssetChecks verifies its exact SHA-256.
+    $atlas = Join-Path $project 'Assets\Sprits\SlimeVariantAtlas.png.meta'
+    [IO.File]::WriteAllText($atlas, [IO.File]::ReadAllText($atlas).ReplaceLineEndings("`r`n"), [Text.UTF8Encoding]::new($false))
+    foreach ($class in ($steps.Keys | ForEach-Object { $_.Split('.')[0] } | Sort-Object -Unique)) {
+        Copy-Item -LiteralPath "$project\Tests\$class.cs" -Destination $tests
+    }
+} elseif ($Suite -eq 'Admin') {
     $steps = [ordered]@{ Admin='admin'; AdminAgain='admin-again' }
 } elseif ($Suite -ne 'Smoke') {
     # Week and Again reopen the same isolated save as Skills. Preserve this order.
@@ -65,13 +94,23 @@ if ($Suite -eq 'Admin') {
         Again='again'; Dash='dash'; Ambience='ambience'; Arena='arena' }
 }
 if ($Suite -eq 'Film') { $steps += [ordered]@{ Movie='movie'; Playback='playback' } }
+if (-not $regression) {
+    foreach ($file in (Get-ChildItem -LiteralPath "$project\Tests" -File)) {
+        if ($file.Name -match '^(HomesteadChecks(\.\w+)?|LocalizationChecks|CampLayoutChecks|CabbageMarketChecks)\.cs$') {
+            Copy-Item -LiteralPath $file.FullName -Destination $tests
+        }
+    }
+}
 foreach ($method in $steps.Keys) {
     $id = $steps[$method]
     $trace = Join-Path $log "$id.log"
+    $entry = if ($regression) { $method } else { "HomesteadChecks.$method" }
+    $fontCheck = $method -eq 'LegacyFontChecks.Run'
     $argsList = @('-batchmode','-projectPath',('"' + $project + '"'),'-buildTarget','Android',
         '-force-d3d11','-screen-width','1280','-screen-height','720','-job-worker-count','4',
-        '-logFile',('"' + $trace + '"'),'-executeMethod',("HomesteadChecks." + $method))
-    # Play Mode exits through HomesteadChecks.End once its assertions finish. Do not pass -quit.
+        '-logFile',('"' + $trace + '"'),'-executeMethod',$entry)
+    # Only the font check returns synchronously without calling EditorApplication.Exit.
+    if ($fontCheck) { $argsList += '-quit' }
     $start = @{
         FilePath = $Unity
         WorkingDirectory = $project
@@ -80,10 +119,24 @@ foreach ($method in $steps.Keys) {
         WindowStyle = 'Hidden'
         PassThru = $true
     }
+    $begin = [DateTime]::UtcNow
     $editor = Start-Process @start
     Write-Output "Running $method (Unity PID $($editor.Id))"
     $editor.WaitForExit()
     $result = Join-Path $report "$id.txt"
+    if ($regression -and $editor.ExitCode -eq 0) {
+        if ($fontCheck) {
+            $pass = Select-String -LiteralPath $trace -SimpleMatch 'LEGACY_FONT_PASS:' | Select-Object -First 1
+            if ($pass) { @('PASS',$pass.Line) | Set-Content -LiteralPath $result }
+        } else {
+            $source = if ($method.StartsWith('RuStoreChecks.')) {
+                Join-Path $project 'Builds\RuStoreValidation\editor-checks.txt'
+            } else { Join-Path (Split-Path -Parent $project) "$id.txt" }
+            # Several methods share a single output path. Never accept the previous result.
+            if ((Get-Item -LiteralPath $source).LastWriteTimeUtc -lt $begin) { throw "Stale output: $source" }
+            Copy-Item -LiteralPath $source -Destination $result
+        }
+    }
     if ($editor.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $result) -or
         (Get-Content -LiteralPath $result -TotalCount 1) -cne 'PASS') {
         throw "Check failed at $method. Inspect $trace"

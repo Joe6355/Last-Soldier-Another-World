@@ -60,7 +60,8 @@ public static class RuStoreChecks
         previousCompany = PlayerSettings.companyName; previousProduct = PlayerSettings.productName;
         SessionState.SetString(Flag + ".company", previousCompany); SessionState.SetString(Flag + ".product", previousProduct);
         PlayerSettings.companyName = "LastSoldierRuStoreValidation";
-        PlayerSettings.productName = "RuStoreValidation";
+        // A prior death or arena checkpoint can otherwise suppress the tutorial under test.
+        PlayerSettings.productName = "RuStoreValidation_" + Guid.NewGuid().ToString("N");
         var info = YG2.infoYG;
         info.Authorization.authorized = false; info.Simulation.pauseOnFocusGame = false;
         info.Storage.saveLocal = false; info.Storage.saveCloud = true;

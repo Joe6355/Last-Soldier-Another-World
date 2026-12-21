@@ -32,7 +32,8 @@ public static class GameplayFixesV16Checks
     public static void Run()
     {
         PlayerSettings.companyName = "LastSoldierGameplayV16Validation";
-        PlayerSettings.productName = "GameplayV16Validation";
+        // Start with the same unpurchased upgrades on every run, keeping previous profiles intact.
+        PlayerSettings.productName = "GameplayV16Validation_" + Guid.NewGuid().ToString("N");
         EditorSceneManager.OpenScene("Assets/Scenes/Menu.unity");
         SessionState.SetBool(Flag, true); Attach(); EditorApplication.EnterPlaymode();
     }
