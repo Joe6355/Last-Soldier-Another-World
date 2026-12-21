@@ -45,6 +45,25 @@ python Tests/verify-homestead-scope.py 0103566 --qa-base ea1cb62
 
 Время подменяется только в редакторных тестах. Серия Skills → Week → Again намеренно открывает один одноразовый профиль из разных процессов Editor. В Arena искусственно ускорено уничтожение противников. Этот сценарий проверяет прохождение всех волн без рынка, переходы и счётчики. Оценка сложности требует обычной игры.
 
+## Как отличить обычный APK от версии с админкой
+
+Проверка в `Tools/Verify-RuStoreApk.py` по умолчанию ожидает обычную игру. Для тестовой версии укажите `--profile qa`. В обоих случаях сверяются известные признаки в метаданных IL2CPP. Имя файла на результат не влияет. У обычного и тестового APK совпадают номер версии, пакет и сертификат.
+
+Пример для готовых файлов 1.4.0 (28) из корня рабочей копии с Python 3.11 или новее, Android Build Tools 34.0.0 и JDK 17.
+
+```powershell
+$buildTools = 'Builds/Toolchain/SDK/build-tools/34.0.0'
+$jdk = 'Builds/Toolchain/jdk-17.0.16+8'
+$results = 'Builds/RuStoreValidation/Homestead'
+python Tools/Verify-RuStoreApk.py Builds/RuStore/last-soldier-rustore-1.4.0-vc28-homestead-candidate.apk --build-tools $buildTools --java-home $jdk --out "$results/check-ordinary.json"
+if ($LASTEXITCODE) { throw 'Проверьте обычную сборку' }
+python Tools/Verify-RuStoreApk.py "$results/Admin/last-soldier-rustore-1.4.0-vc28-ADMIN-QA.apk" --profile qa --build-tools $buildTools --java-home $jdk --out "$results/Admin/check-qa.json"
+if ($LASTEXITCODE) { throw 'Проверьте тестовую сборку' }
+python -B -m unittest discover -s Tests -p 'test_rustore_apk_profile.py' -v
+```
+
+Для обеих команд проверки APK ожидается код выхода 0. В JSON поле `playerProfile.detected` должно совпадать с `playerProfile.expected`. Если файлы поменять местами, обе проверки отклонят несоответствие. Неполный набор команд, обнаруженные методы тестов редактора и отсутствие читаемых данных игры также приводят к отказу. При переименовании методов админки надо обновить признаки в скрипте и снова проверить оба APK. Проверка содержимого дополняет запуск игры на Android.
+
 ## Баланс и время
 
 Стартовые три семени дают три кочана. Это ровно один первый уровень навыка либо минимум 3 × 50 = 150 монет на первый фонарь. В `CampLayout.cs` одна грядка бесплатна, вторая стоит 300, предел задан `BedLimit`. В запасе остаются 8 метров тропинки, 4 секции ограды, калитка, скамья, яблоня и курица сверх уже стоящих предметов. Люди могут ходить сквозь калитку, курица остаётся в загоне. Предел в 12 передвижных фонарей ограничивает число спрайтов свечения.
