@@ -216,9 +216,22 @@ public sealed class CampGround
         return null;
     }
 
-    public List<Vector2> Route(CampLayout plan, Vector2 from, Vector2 to)
+    public List<Vector2> Route(CampLayout plan, Vector2 from, Vector2 to, List<Rect> avoid = null)
     {
         Prepare(plan);
+        if (avoid != null && avoid.Count > 0)
+        {
+            // A canopy can overhang the only open gate. Keep that route usable.
+            foreach (var zone in avoid) Block(zone.min, zone.max);
+            var preferred = TraceRoute(plan, from, to);
+            if (preferred != null) return preferred;
+            Prepare(plan);
+        }
+        return TraceRoute(plan, from, to);
+    }
+
+    List<Vector2> TraceRoute(CampLayout plan, Vector2 from, Vector2 to)
+    {
         int start = Cell(plan, from, out var entry), goal = Cell(plan, to, out var exit);
         if (start < 0 || goal < 0 || walkable != null && !walkable(to)) return null;
         if (from == to) return new List<Vector2> { to };
@@ -357,13 +370,18 @@ public sealed class CampGround
         {
             if (pen ? !CampLayout.Rail(piece.kind) : !CampLayout.Solid(piece.kind)) continue;
             var half = CampLayout.Size(piece.kind, piece.turn) * .5f + Vector2.one * (pen ? .14f : clearance);
-            var lo = (piece.pos - half - first) / Step;
-            var hi = (piece.pos + half - first) / Step;
-            int x0 = Mathf.Max(0, Mathf.CeilToInt(lo.x)), x1 = Mathf.Min(width - 1, Mathf.FloorToInt(hi.x));
-            int y0 = Mathf.Max(0, Mathf.CeilToInt(lo.y)), y1 = Mathf.Min(height - 1, Mathf.FloorToInt(hi.y));
-            for (int y = y0; y <= y1; y++)
-            for (int x = x0; x <= x1; x++) blocked[y * width + x] = true;
+            Block(piece.pos - half, piece.pos + half);
         }
+    }
+
+    void Block(Vector2 min, Vector2 max)
+    {
+        var lo = (min - first) / Step;
+        var hi = (max - first) / Step;
+        int x0 = Mathf.Max(0, Mathf.CeilToInt(lo.x)), x1 = Mathf.Min(width - 1, Mathf.FloorToInt(hi.x));
+        int y0 = Mathf.Max(0, Mathf.CeilToInt(lo.y)), y1 = Mathf.Min(height - 1, Mathf.FloorToInt(hi.y));
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) blocked[y * width + x] = true;
     }
 
     void Enqueue(int cell, int source)

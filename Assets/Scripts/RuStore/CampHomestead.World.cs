@@ -22,6 +22,7 @@ public sealed partial class CampHomestead
     readonly List<SpriteRenderer> edges = new List<SpriteRenderer>();
     readonly List<int> edgeKinds = new List<int>();
     readonly List<CampPiece> links = new List<CampPiece>();
+    readonly List<Rect> tallProps = new List<Rect>();
     readonly System.Random garden = new System.Random();
     SpriteRenderer cabin, lantern, houseLight, doorLight, trader, badge;
     List<Vector2> route;
@@ -71,6 +72,7 @@ public sealed partial class CampHomestead
     void Render(CampLayout plan, List<CampPiece> preview, bool valid)
     {
         activeProps = 0;
+        tallProps.Clear();
         links.Clear();
         links.AddRange(plan.pieces);
         if (preview != null) links.AddRange(preview);
@@ -97,6 +99,13 @@ public sealed partial class CampHomestead
                 prop.solid.enabled = true;
                 prop.solid.size = CampLayout.Size(p.kind, p.turn);
                 prop.solid.offset = Vector2.down * CampArt.Rise(p.kind);
+                if (p.kind == CampKind.Apple || p.kind == CampKind.Lamp)
+                {
+                    // Avoid the visible sprite as well as its much smaller physical base.
+                    var cover = prop.art.bounds;
+                    cover.Expand(trader.sprite.bounds.size);
+                    tallProps.Add(new Rect(cover.min, cover.size));
+                }
             }
             else if (prop.solid != null) prop.solid.enabled = false;
             if (p.kind == CampKind.Bed && prop.sprouts == null)
@@ -157,6 +166,12 @@ public sealed partial class CampHomestead
         trader.flipX = false;
     }
 
+    bool BehindTallProp(Vector2 point)
+    {
+        foreach (var cover in tallProps) if (cover.Contains(point)) return true;
+        return false;
+    }
+
     void WalkTrader()
     {
         if (returning != evening)
@@ -171,7 +186,8 @@ public sealed partial class CampHomestead
         {
             if (returning && pos == Door || (rest -= Time.deltaTime) > 0f) return;
             stop = returning ? 0 : (stop + 1) % Walk.Length;
-            route = ground.Route(Layout, pos, Walk[stop]);
+            while (stop != 0 && BehindTallProp(Walk[stop])) stop = (stop + 1) % Walk.Length;
+            route = ground.Route(Layout, pos, Walk[stop], tallProps);
 #if UNITY_EDITOR
             if (BlockRouteForTests) route = null;
 #endif
@@ -179,7 +195,7 @@ public sealed partial class CampHomestead
             waypoint = 0;
         }
         // Stop to talk if approached. Never block or push the player.
-        if ((pos - (Vector2)transform.position).sqrMagnitude < 1.85f && !returning)
+        if (!returning && (pos - (Vector2)transform.position).sqrMagnitude < 1.85f && !BehindTallProp(pos))
         {
             trader.sprite = CampArt.Trader(0);
             return;

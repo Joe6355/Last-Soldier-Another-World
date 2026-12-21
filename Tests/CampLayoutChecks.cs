@@ -170,13 +170,23 @@ public static class CampLayoutChecks
         var left = new Vector2(-5, 0);
         var right = new Vector2(5, 0);
         var fence = new CampLayout();
+        var cover = new System.Collections.Generic.List<Rect> { new Rect(-.7f, -1.3f, 1.4f, 2.6f) };
+        var detour = ground.Route(fence, left, right, cover);
+        Check(detour != null && detour.Exists(p => Mathf.Abs(p.y) > 1.3f) && detour[detour.Count - 1] == right,
+            "use an open lane around tall artwork");
+        Check(!ground.Route(fence, left, right).Exists(p => Mathf.Abs(p.y) > .2f),
+            "visual clearance does not change physical routes");
         for (int i = 0; i < 12; i++)
             fence.pieces.Add(new CampPiece { kind = CampKind.Fence, turn = 1, pos = new Vector2(0, i - 5.5f), id = i + 1 });
         Check(ground.Route(fence, left, right) == null && ground.Validate(fence) != null, "unreachable trader");
+        Check(ground.Route(fence, left, right, cover) == null, "visual fallback cannot cross a wall");
         fence.pieces[6].kind = CampKind.Gate;
         var path = ground.Route(fence, left, right);
         Check(ground.Validate(fence) == null && path != null && path.Count != 0 && path[path.Count - 1] == right,
             "open route through gate");
+        detour = ground.Route(fence, left, right, cover);
+        Check(detour != null && detour[detour.Count - 1] == right && detour.Count == path.Count,
+            "overhanging artwork does not seal the only gate");
         Check(!ground.CanRoam(fence, new Vector2(-1, .5f), new Vector2(1, .5f)), "gate blocks chickens");
         Check(ground.CanRoam(fence, left, left + Vector2.up), "free roaming");
         var draft = new CampDraft(fence, ground, 1200);

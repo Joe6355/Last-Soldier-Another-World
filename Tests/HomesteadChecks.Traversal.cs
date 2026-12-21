@@ -15,6 +15,8 @@ public static partial class HomesteadChecks
         Fence();
         Place(CampKind.Path, gate);
         Place(CampKind.Lamp, warm);
+        Vector2 post = new Vector2(-3.93f, -2.60f);
+        Place(CampKind.Lamp, post);
         Place(CampKind.Apple, sapling);
         Place(CampKind.Chicken, bird);
         editor.QaAction("Save");
@@ -60,9 +62,36 @@ public static partial class HomesteadChecks
             samples++;
             yield return 1;
         }
-        Time.timeScale = 1;
         Expect(furthest > .16f && samples >= 150,
             "Hen roaming inside occupied pen for 32 s, max offset " + furthest + ", samples " + samples);
+
+        Warp(new Vector2(-5.39f, -5.35f));
+        At(new System.DateTimeOffset(now.UtcDateTime.Date.AddDays(1)));
+        until = Time.time + 24f;
+        while (Time.time < until && Vector2.Distance(home.TraderForTests, door) > .01f) yield return 1;
+        Expect(Vector2.Distance(home.TraderForTests, door) < .02f, "Trader returned past lamps");
+        var lamp = GameObject.Find("Homestead").GetComponentsInChildren<SpriteRenderer>().Single(s =>
+            s.name == "Camp item" && Mathf.Abs(s.transform.position.x - post.x) < .03f);
+        var grocer = GameObject.Find("Cabbage trader").GetComponent<SpriteRenderer>();
+        var visiblePost = new Rect(lamp.bounds.min, lamp.bounds.size);
+        At(now.AddHours(12));
+        bool visited = false, passed = false;
+        until = Time.time + 42f;
+        while (Time.time < until && (!passed || home.TraderForTests.x > -7.2f))
+        {
+            Vector2 at = home.TraderForTests;
+            if (visiblePost.Overlaps(new Rect(grocer.bounds.min, grocer.bounds.size)))
+                throw new System.Exception("Trader covered the player lamp at " + at);
+            if (Vector2.Distance(at, new Vector2(-2.7f, -2.6f)) < .05f) visited = true;
+            if (visited && !passed && Mathf.Abs(at.x - post.x) < .07f)
+            {
+                Shot("trader-lamp");
+                passed = true;
+            }
+            yield return 1;
+        }
+        Time.timeScale = 1;
+        Expect(passed && home.TraderForTests.x <= -7.2f, "Trader walked past lamp without covering its sprite");
     }
 }
 #endif
