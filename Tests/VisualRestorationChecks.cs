@@ -27,6 +27,8 @@ public static class VisualRestorationChecks
     static TouchControl shield, mirror;
     static PointerEventData shieldPointer, mirrorPointer;
     static AudioSource playerAudio;
+    static double shieldAudioStart;
+    static bool shieldAudioEnded;
     static readonly HashSet<Sprite> frames = new HashSet<Sprite>();
     static readonly Vector2[] directions = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
     static readonly List<string> checks = new List<string>();
@@ -158,12 +160,22 @@ public static class VisualRestorationChecks
                 if (Time.time - began < .12f) return;
                 Check(Get<bool>(player, "shieldActive") && playerAudio.isPlaying,
                     "Real shield button starts its activation sound");
+                // A slow frame can separate the pointer tap from the first HandleShield update.
+                // Measure the one-shot on the audio clock once playback has actually started.
+                shieldAudioStart = AudioSettings.dspTime;
+                shieldAudioEnded = false;
                 phase = 9;
             }
             else if (phase == 9)
             {
-                if (Time.time - began < .7f) return;
-                Check(Get<bool>(player, "shieldActive") && !playerAudio.isPlaying,
+                if (!Get<bool>(player, "shieldActive"))
+                    throw new InvalidOperationException("Shield dropped during the activation sound check");
+                bool playing = playerAudio.isPlaying;
+                if (playing && shieldAudioEnded)
+                    throw new InvalidOperationException("Shield activation sound restarted without a new tap");
+                if (!playing) shieldAudioEnded = true;
+                if (Time.time - began < .7f || AudioSettings.dspTime - shieldAudioStart < .7) return;
+                Check(!playing,
                     "Active shield does not repeat its activation sound every frame");
                 float health = player.hp;
                 player.TakeDamage(2);
