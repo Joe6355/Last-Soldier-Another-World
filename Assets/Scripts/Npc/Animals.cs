@@ -77,7 +77,7 @@ public class Animals : Sounds
             if (NextStep(out var target))
             {
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-                var yard = CampHomestead.Current?.Layout;
+                var pasture = CampHomestead.Current?.PastureRevision;
 #endif
                 animal.flipX = target.x > transform.position.x;
                 animator.SetTrigger("Walk");
@@ -86,8 +86,8 @@ public class Animals : Sounds
                 {
                     yield return tick;
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-                    // A new fence may now intersect the old grazing route.
-                    if (CampHomestead.Current != null && yard != CampHomestead.Current.Layout) break;
+                    // Camp entry can relocate an animal even when the layout is unchanged.
+                    if (pasture != CampHomestead.Current?.PastureRevision) break;
 #endif
                     Vector2 position = body != null ? body.position : (Vector2)transform.position;
                     float remaining = Vector2.Distance(position, target);

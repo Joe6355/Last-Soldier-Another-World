@@ -10,6 +10,13 @@ public static partial class HomesteadChecks
     static IEnumerator FieldTrip()
     {
         Time.captureFramerate = 30;
+        var sheep = GameObject.Find("Sheep").GetComponent<SpriteRenderer>();
+        var crossing = new Vector2(-8.35f, .04f);
+        var pasture = new Vector2(-7.8f, -5.65f);
+        Expect(!home.ClearGrazingRoute(crossing, crossing, sheep) &&
+            !home.ClearGrazingRoute(crossing + Vector2.down * 1.25f, crossing + Vector2.up * 1.25f, sheep) &&
+            home.ClearGrazingRoute(pasture, pasture + Vector2.right, sheep),
+            "Livestock cannot stand or cross on the morning route, open pasture still available");
         Tap("Arrange");
         yield return 2;
         Fence();
@@ -19,8 +26,14 @@ public static partial class HomesteadChecks
         Place(CampKind.Lamp, post);
         Place(CampKind.Apple, sapling);
         Place(CampKind.Chicken, bird);
+        // Reproduce a sheep standing across the path while the editor is open.
+        sheep.transform.position = new Vector3(crossing.x, crossing.y, sheep.transform.position.z);
+        sheep.GetComponent<Rigidbody2D>().position = crossing;
         editor.QaAction("Save");
         yield return 8;
+        Expect(Vector2.Distance(sheep.transform.position, crossing) > .8f &&
+            home.ClearGrazingRoute(sheep.transform.position, sheep.transform.position, sheep),
+            "Saving the yard clears livestock from the trader route " + sheep.transform.position);
 
         var flock = GameObject.Find("Homestead").GetComponentsInChildren<Animator>();
         var hen = flock.Single(c => c.gameObject.name == "Camp item").transform;
@@ -74,12 +87,22 @@ public static partial class HomesteadChecks
             s.name == "Camp item" && Mathf.Abs(s.transform.position.x - post.x) < .03f);
         var grocer = GameObject.Find("Cabbage trader").GetComponent<SpriteRenderer>();
         var visiblePost = new Rect(lamp.bounds.min, lamp.bounds.size);
-        At(now.AddHours(12));
-        bool visited = false, passed = false;
+        At(now.AddHours(6.5));
+        bool visited = false, passed = false, dawn = false;
+        int checkedFrames = 0;
         until = Time.time + 42f;
         while (Time.time < until && (!passed || home.TraderForTests.x > -7.2f))
         {
             Vector2 at = home.TraderForTests;
+            if (new Rect(sheep.bounds.min, sheep.bounds.size).Overlaps(new Rect(grocer.bounds.min, grocer.bounds.size)))
+                throw new System.Exception("Sheep covers trader at " + at + " from " + sheep.transform.position);
+            checkedFrames++;
+            if (!dawn && Vector2.Distance(at, crossing) < .12f)
+            {
+                Shot("clear-dawn");
+                dawn = true;
+                At(now.AddHours(5.5));
+            }
             if (visiblePost.Overlaps(new Rect(grocer.bounds.min, grocer.bounds.size)))
                 throw new System.Exception("Trader covered the player lamp at " + at);
             if (Vector2.Distance(at, new Vector2(-2.7f, -2.6f)) < .05f) visited = true;
@@ -91,6 +114,7 @@ public static partial class HomesteadChecks
             yield return 1;
         }
         Time.timeScale = 1;
+        Expect(dawn && checkedFrames > 120, "Trader and sheep stayed clear over " + checkedFrames + " samples");
         Expect(passed && home.TraderForTests.x <= -7.2f, "Trader walked past lamp without covering its sprite");
     }
 }

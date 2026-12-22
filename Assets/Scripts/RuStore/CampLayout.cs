@@ -256,7 +256,7 @@ public sealed class CampGround
         return route;
     }
 
-    public bool CanRoam(CampLayout plan, Vector2 from, Vector2 to, float radius = .14f)
+    public bool CanRoam(CampLayout plan, Vector2 from, Vector2 to, float radius = .14f, List<Rect> avoid = null)
     {
         // Gates let people through, but stay closed for the birds.
         int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) / .12f));
@@ -264,6 +264,11 @@ public sealed class CampGround
         {
             var p = Vector2.Lerp(from, to, i / (float)steps);
             if (!bounds.Contains(p) || walkable != null && !walkable(p)) return false;
+            if (avoid != null)
+            {
+                var body = Rect.MinMaxRect(p.x - radius, p.y - radius, p.x + radius, p.y + radius);
+                foreach (var region in avoid) if (body.Overlaps(region)) return false;
+            }
             foreach (var piece in plan.pieces)
                 if ((CampLayout.Solid(piece.kind) || piece.kind == CampKind.Gate) && Inside(piece, p, radius)) return false;
         }

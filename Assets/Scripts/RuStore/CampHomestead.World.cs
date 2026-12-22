@@ -23,6 +23,9 @@ public sealed partial class CampHomestead
     readonly List<int> edgeKinds = new List<int>();
     readonly List<CampPiece> links = new List<CampPiece>();
     readonly List<Rect> tallProps = new List<Rect>();
+    readonly (Vector2 from, List<Vector2> steps)[] patrol = new (Vector2, List<Vector2>)[Walk.Length];
+    readonly List<Rect> traderLane = new List<Rect>();
+    internal int PastureRevision { get; private set; }
     readonly System.Random garden = new System.Random();
     SpriteRenderer cabin, lantern, houseLight, doorLight, trader, badge;
     List<Vector2> route;
@@ -172,6 +175,31 @@ public sealed partial class CampHomestead
         return false;
     }
 
+    // Reserve the actual turns around beds and posts, not a straight line
+    // across the pasture. These are grazing limits, never player colliders.
+    void PlanPatrol()
+    {
+        System.Array.Clear(patrol, 0, patrol.Length);
+        traderLane.Clear();
+        Vector2 from = Door;
+        Vector2 half = trader.sprite.bounds.extents;
+        for (int i = 1; i <= Walk.Length; i++)
+        {
+            int target = i % Walk.Length;
+            if (target != 0 && BehindTallProp(Walk[target])) continue;
+            var steps = ground.Route(Layout, from, Walk[target], tallProps);
+            patrol[target] = (from, steps);
+            if (steps == null) break; // WalkTrader falls back to the door.
+            foreach (var to in steps)
+            {
+                var min = Vector2.Min(from, to) - half;
+                var max = Vector2.Max(from, to) + half;
+                traderLane.Add(Rect.MinMaxRect(min.x, min.y, max.x, max.y));
+                from = to;
+            }
+        }
+    }
+
     void WalkTrader()
     {
         if (returning != evening)
@@ -187,7 +215,9 @@ public sealed partial class CampHomestead
             if (returning && pos == Door || (rest -= Time.deltaTime) > 0f) return;
             stop = returning ? 0 : (stop + 1) % Walk.Length;
             while (stop != 0 && BehindTallProp(Walk[stop])) stop = (stop + 1) % Walk.Length;
-            route = ground.Route(Layout, pos, Walk[stop], tallProps);
+            // Dusk and closing the editor can interrupt a leg midway.
+            var leg = patrol[stop];
+            route = leg.steps != null && pos == leg.from ? leg.steps : ground.Route(Layout, pos, Walk[stop], tallProps);
 #if UNITY_EDITOR
             if (BlockRouteForTests) route = null;
 #endif
@@ -220,7 +250,7 @@ public sealed partial class CampHomestead
         if ((from + step * t - Door).sqrMagnitude < .81f) return false;
         var extent = sprite.bounds.extents;
         float radius = Mathf.Max(.25f, Mathf.Max(extent.x, extent.y)) + .08f;
-        return ground.CanRoam(Layout, from, to, radius) &&
+        return ground.CanRoam(Layout, from, to, radius, traderLane) &&
             ground.CanRoam(Layout, from - Vector2.up * .49f, to - Vector2.up * .49f, radius);
     }
 
@@ -228,6 +258,8 @@ public sealed partial class CampHomestead
     // next circle cast can start. Its old waypoint is invalidated in Animals.
     void ClearPasture()
     {
+        PlanPatrol();
+        PastureRevision++;
         foreach (var animal in FindObjectsOfType<Animals>())
         {
             Vector2 start = animal.transform.position;
