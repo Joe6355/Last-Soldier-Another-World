@@ -45,7 +45,12 @@ public sealed partial class CampHomestead
         }
         bool active = CanAct;
         if (hud.gameObject.activeSelf != active) hud.gameObject.SetActive(active);
-        if (!active) { Interaction = null; return; }
+        if (!active)
+        {
+            Interaction = null;
+            if (!badge.enabled) badge.enabled = true;
+            return;
+        }
         bool onHill = Hill.Contains(transform.position);
         var arrange = build.transform.parent.gameObject;
         if (arrange.activeSelf != onHill) arrange.SetActive(onHill);
@@ -75,6 +80,8 @@ public sealed partial class CampHomestead
         FindAction();
         Vector3 screen = view.WorldToViewportPoint(badge.transform.position);
         bool outside = screen.x < .035f || screen.x > .965f || screen.y < .10f || screen.y > .93f;
+        // The edge guide takes over before the floating sign gets clipped.
+        if (badge.enabled == outside) badge.enabled = !outside;
         if (compass.gameObject.activeSelf != outside) compass.gameObject.SetActive(outside);
         if (outside)
         {

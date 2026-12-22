@@ -13,8 +13,14 @@ public static partial class HomesteadChecks
         var sheep = GameObject.Find("Sheep").GetComponent<SpriteRenderer>();
         var crossing = new Vector2(-8.35f, .04f);
         var pasture = new Vector2(-7.8f, -5.65f);
+        var lower = new Vector2(-5.24f, -1.15f);
+        var upper = new Vector2(-5.24f, 1.23f);
+        var offset = Vector2.up * .49f;
+        Expect(home.GroundForTests.CanRoam(home.Layout, lower, upper, .5f) &&
+            home.GroundForTests.CanRoam(home.Layout, lower - offset, upper - offset, .5f),
+            "The crossing alone has no fence, cabin or other ground obstacle");
         Expect(!home.ClearGrazingRoute(crossing, crossing, sheep) &&
-            !home.ClearGrazingRoute(crossing + Vector2.down * 1.25f, crossing + Vector2.up * 1.25f, sheep) &&
+            !home.ClearGrazingRoute(lower, upper, sheep) &&
             home.ClearGrazingRoute(pasture, pasture + Vector2.right, sheep),
             "Livestock cannot stand or cross on the morning route, open pasture still available");
         Tap("Arrange");
@@ -78,11 +84,20 @@ public static partial class HomesteadChecks
         Expect(furthest > .16f && samples >= 150,
             "Hen roaming inside occupied pen for 32 s, max offset " + furthest + ", samples " + samples);
 
-        Warp(new Vector2(-5.39f, -5.35f));
+        var distant = new Vector2(-5.39f, -5.35f);
+        Warp(distant);
         At(new System.DateTimeOffset(now.UtcDateTime.Date.AddDays(1)));
         until = Time.time + 24f;
         while (Time.time < until && Vector2.Distance(home.TraderForTests, door) > .01f) yield return 1;
         Expect(Vector2.Distance(home.TraderForTests, door) < .02f, "Trader returned past lamps");
+        yield return 5;
+        var marker = Member<SpriteRenderer>(home, "badge");
+        var compass = Member<RectTransform>(home, "compass");
+        Expect(!marker.enabled && compass.gameObject.activeInHierarchy, "Only an arrow at the screen edge");
+        Shot("edge-guide");
+        Warp(new Vector2(-4.69f, -1.41f));
+        yield return 6;
+        Expect(marker.enabled && !compass.gameObject.activeSelf, "Only a sign when the trader is in view");
         var lamp = GameObject.Find("Homestead").GetComponentsInChildren<SpriteRenderer>().Single(s =>
             s.name == "Camp item" && Mathf.Abs(s.transform.position.x - post.x) < .03f);
         var grocer = GameObject.Find("Cabbage trader").GetComponent<SpriteRenderer>();
@@ -101,6 +116,7 @@ public static partial class HomesteadChecks
             {
                 Shot("clear-dawn");
                 dawn = true;
+                Warp(distant);
                 At(now.AddHours(5.5));
             }
             if (visiblePost.Overlaps(new Rect(grocer.bounds.min, grocer.bounds.size)))
