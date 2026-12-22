@@ -75,11 +75,24 @@ public static partial class HomesteadChecks
             Expect(home.MarketVisible && !ui.IsMenuOpen, "QA opens the normal market and dismisses pause");
             Tap("MarketBuy");
             int day = market.Day;
-            At(noon.AddSeconds(31));
+            var pending = Key("MarketConfirm");
+            Expect(pending != null, "Open purchase before going into the background");
+            home.SendMessage("OnApplicationPause", true);
+            now = noon.AddSeconds(31);
+            home.SendMessage("OnApplicationPause", false);
+            pending.onClick.Invoke();
             yield return 4;
-            Expect(market.Day != day && market.Fresh == 18 && Key("MarketConfirm") == null,
-                "Time preview crosses midnight inside an open offer without buying anything");
+            home.ReadClockForTests();
+            Expect(market.Day != day && market.Fresh == 18 && home.Balance == 2040 && Key("MarketConfirm") == null,
+                "An old confirmation cannot buy anything after midnight in the background");
+            string notice = GameObject.Find("MarketHint").GetComponent<TMP_Text>().text;
+            Expect(notice.Contains($"Продажа за {market.SellPrice}, покупка за {market.BuyPrice}") &&
+                notice.Contains("Нужно новое подтверждение"), "Resumed offer shows both new prices and asks to confirm again");
             Shot("qa-midnight");
+            Tap("MarketBuy");
+            Expect(Key("MarketConfirm") != null && home.Balance == 2040 && market.Fresh == 18,
+                "The new price needs its own confirmation");
+            Tap("MarketCancel");
             Tap("MarketClose");
             yield return 3;
             ui.ToggleMenu();

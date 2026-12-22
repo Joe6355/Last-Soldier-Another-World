@@ -40,7 +40,7 @@ public sealed partial class RuStoreMenu
         int amount, page, day, wallet, stock;
         long revision;
         TimeZoneInfo displayZone;
-        float messageUntil;
+        double messageUntil;
         bool busy;
 
         static readonly Color32 Card = new Color32(28, 52, 46, 255);
@@ -142,7 +142,9 @@ public sealed partial class RuStoreMenu
 
         void Message(string value = null)
         {
-            messageUntil = value == null ? 0 : Time.unscaledTime + 8;
+            // On Android the resume callback can still see the pre-suspend frame time.
+            // Start the reading interval when the message is actually created.
+            messageUntil = value == null ? 0 : Time.realtimeSinceStartupAsDouble + 8;
             hint.color = value == null ? Paper : Brass;
             if (value != null) hint.text = value;
             else if (Spend > 0) hint.text = L("Сначала возьму кочаны с ближайшим сроком годности.", "I'll take the heads that expire first.");
@@ -164,7 +166,7 @@ public sealed partial class RuStoreMenu
             if (!Active) return;
             long seconds = Math.Max(0L, Market.ResetUtc - Market.Now);
             reset.text = L("Смена цен через ", "Prices change in ") + $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
-            if (messageUntil > 0 && Time.unscaledTime >= messageUntil) Message();
+            if (messageUntil > 0 && Time.realtimeSinceStartupAsDouble >= messageUntil) Message();
             if (!changed && !Stale && displayZone.Equals(CampHomestead.LocalZone())) return;
             bool newDay = day != 0 && day != Market.Day;
             bool invalid = offer.HasValue && Stale;
