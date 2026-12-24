@@ -495,6 +495,8 @@ public static class RuStoreChecks
         var position = enemy.transform.position;
         var camera = Camera.main;
         float depth = camera.WorldToScreenPoint(position).z;
+        var heroStart = player.transform.position;
+        var cameraStart = camera.transform.position;
         string counter = siege ? "siegeRemaining" : "enemiesSpawnedInWave";
         int saved = Get<int>(arena, counter);
         bool Visible()
@@ -506,11 +508,18 @@ public static class RuStoreChecks
         try
         {
             Set(arena, "activeEnemies", new List<GameObject> { enemy });
-            enemy.transform.position = camera.ViewportToWorldPoint(new Vector3(-1f, .5f, depth));
+            // The western shore is already visible at the entrance. Put the
+            // observer on the east side so a real land target can be offscreen.
+            var middle = arena.GetComponent<Collider2D>().bounds.center;
+            MoveHero(middle + Vector3.right * 10);
+            camera.transform.position = new Vector3(middle.x + 10, middle.y, cameraStart.z);
+            var opposite = new Vector3(middle.x - 10, middle.y, position.z);
+            enemy.transform.position = opposite;
             Set(arena, counter, siege ? 1 : arena.EffectiveEnemyLimit - 1);
             Check(!Visible(), "No premature last-enemy marker between spawns");
             Set(arena, counter, siege ? 0 : arena.EffectiveEnemyLimit);
-            Check(Visible(), "Last enemy outside view marked, siege=" + siege);
+            Check(Visible() && enemy.transform.position == opposite,
+                "Last enemy on the opposite bank marked, siege=" + siege + ", enemy=" + enemy.transform.position);
             var marker = Get<Image>(arena, "sortiePointer");
             Check(marker.rectTransform.right.x < -.98f && !marker.raycastTarget, "Last enemy indicated on the left");
             if (!siege)
@@ -530,6 +539,8 @@ public static class RuStoreChecks
         finally
         {
             enemy.transform.position = position;
+            camera.transform.position = cameraStart;
+            MoveHero(heroStart);
             Set(arena, counter, saved);
             Set(arena, "activeEnemies", enemies);
             Call(arena, "LateUpdate");
