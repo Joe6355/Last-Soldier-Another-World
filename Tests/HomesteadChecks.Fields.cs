@@ -3,10 +3,36 @@ using System.Collections;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Tilemaps;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using Prefs = RedefineYG.PlayerPrefs;
 
 public static partial class HomesteadChecks
 {
+    static void SwipeShelf(bool right)
+    {
+        var row = Key("Eraser").transform.parent.parent.Find("Inventory/Viewport");
+        var scroll = row.GetComponent<ScrollRect>();
+        var rect = scroll.viewport;
+        var bounds = Area(rect);
+        var pos = bounds.center;
+        float dx = bounds.width * (right ? .4f : -.4f);
+        for (int i = 0; i < 2; i++)
+        {
+            var drag = new PointerEventData(EventSystem.current) { position = pos - Vector2.right * dx };
+            scroll.OnInitializePotentialDrag(drag);
+            scroll.OnBeginDrag(drag);
+            drag.position = pos + Vector2.right * dx;
+            scroll.OnDrag(drag);
+            scroll.OnEndDrag(drag);
+        }
+        Expect(scroll.content.childCount == CampLayout.Kinds &&
+            Mathf.Abs(scroll.horizontalNormalizedPosition - (right ? 0 : 1)) < .01f, "Shelf swipe " + right);
+        var edge = Key(right ? "Bed" : "Banner");
+        var screen = Area((RectTransform)edge.transform).center;
+        Expect(bounds.Contains(screen) && FirstButtonAt(screen) == edge, "Tap reaches " + edge.name);
+    }
+
     public static void Paths() => Begin("brush");
     static IEnumerator Brush()
     {
@@ -47,6 +73,21 @@ public static partial class HomesteadChecks
         Expect(!Member<SpriteRenderer>(home, "reflectedLight").enabled, "Reflection off at noon");
         Tap("Arrange");
         yield return 4;
+        // Old saves can contain a vertical road started half a tile out of phase.
+        Place(CampKind.Path, new Vector2(6.04f,1.37f), new Vector2(6.04f,3.37f));
+        editor.QaAction("Path");
+        editor.QaStroke(new Vector2(.5f,0), new Vector2(3.5f,0), new Vector2(3.5f,-1),
+            new Vector2(6.5f,-1), new Vector2(6.35f,.2f));
+        Expect(editor.QaError == null && editor.QaPreviewCount == 8, "Offset road joins without extra tile " + editor.QaPreviewCount);
+        yield return 2;
+        Shot("offset-preview",1600,720);
+        editor.QaAction("Apply");
+        Expect(Object.FindObjectsOfType<SpriteRenderer>().Any(a=>a.name == "Trail join" && a.enabled), "Legacy offset bridge");
+        yield return 2;
+        Shot("offset-join",1600,720);
+        editor.QaAction("Undo");
+        editor.QaAction("Undo");
+        Expect(!Object.FindObjectsOfType<SpriteRenderer>().Any(a=>a.name == "Trail join" && a.enabled), "No phantom bridge after undo");
         Place(CampKind.Fence, new Vector2(6.1f, .14f));
         Place(CampKind.Lamp, new Vector2(8.7f, -.34f));
         Place(CampKind.Path, new Vector2(8.5f, -1), new Vector2(8.5f, 4));
@@ -70,9 +111,38 @@ public static partial class HomesteadChecks
         Expect(editor.QaPlan.Count(CampKind.Path) == before + 7, "Undo one complete stroke");
         editor.QaAction("Redo");
         Expect(editor.QaPlan.Count(CampKind.Path) == before + 21, "Redo without duplicate tiles");
-        editor.QaAction("Decor");
+        SwipeShelf(false);
         yield return 3;
         Shot("shelf", 854,393);
+        SwipeShelf(true);
+        var unchanged = JsonUtility.ToJson(editor.QaPlan);
+        int price = editor.QaCost;
+        editor.QaAction("Eraser");
+        editor.QaStroke(new Vector2(3.5f,0), new Vector2(5.5f,0), new Vector2(3.5f,-50));
+        Expect(JsonUtility.ToJson(editor.QaPlan) == unchanged && editor.QaCost == price,
+            "Interrupted eraser stroke releases all pending removals");
+        editor.QaStroke(new Vector2(3.5f,0), new Vector2(8.5f,0));
+        Expect(editor.QaPlan.Count(CampKind.Path) == before + 15 && editor.QaCost == price - 48 &&
+            editor.QaPlan.Count(CampKind.Lamp) > 0 && editor.QaPlan.pieces.Any(p=>p.kind == CampKind.Fence &&
+                Mathf.Abs(p.pos.x-6.1f)<.2f), "One swipe erases 6 tiles, leaves lamp and fence");
+        yield return 2;
+        Shot("eraser",1600,720);
+        editor.QaAction("Undo");
+        Expect(JsonUtility.ToJson(editor.QaPlan) == unchanged && editor.QaCost == price, "Undo full eraser stroke");
+        editor.QaAction("Redo");
+        Expect(editor.QaPlan.Count(CampKind.Path) == before + 15, "Redo full eraser stroke");
+        editor.QaAction("Undo");
+        editor.QaAction("Eraser");
+        editor.QaAction("Path");
+        editor.QaStroke(new Vector2(3.5f,-3), new Vector2(3.5f,-4), new Vector2(7.5f,-4));
+        Expect(editor.QaError == null, "Fill centre lane " + editor.QaError);
+        yield return 3;
+        Shot("double-path",1600,720);
+        editor.QaAction("Apply");
+        var tile = editor.QaPlan.pieces.First(p=>p.kind == CampKind.Path && p.pos == new Vector2(5.5f,-4));
+        Expect(CampLayout.Sides(tile, editor.QaPlan.pieces) == 255, "All four inner corners filled");
+        editor.QaAction("Undo");
+        SwipeShelf(false);
         int due = editor.QaCost;
         var points = new[] {new Vector2(4.8f,1.9f), new Vector2(6.2f,1.9f), new Vector2(3.5f,1.9f),
             new Vector2(7.45f,1.9f),new Vector2(-1.6f,-2.35f),new Vector2(.3f,-2.35f),new Vector2(2.1f,-2.35f)};
@@ -142,7 +212,7 @@ public static partial class HomesteadChecks
         Shot("island-sw",1600,720);
         Choose(section);
         editor.QaAction("Remove");
-        editor.QaAction("Decor");
+        SwipeShelf(false);
         editor.QaAction("Flowers");
         Choose(flower.pos);
         editor.QaAction("Remove");

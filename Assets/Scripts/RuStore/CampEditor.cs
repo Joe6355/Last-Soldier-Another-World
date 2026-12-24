@@ -31,12 +31,11 @@ public sealed partial class RuStoreMenu
         readonly Func<CampLayout, int, bool> commit;
         readonly Action exit;
         readonly Canvas canvas;
-        readonly RectTransform panel, playArea, header, status, shelf, tools;
+        readonly RectTransform panel, playArea, header, status, shelf, tools, row, indicator;
         readonly UiButton undo, redo, save, rotate, light, remove, back, apply;
         readonly UiButton[] edits;
-        readonly UiButton[] inventory = new UiButton[CampLayout.Kinds];
-        readonly UiButton page;
-        bool decor;
+        readonly UiButton eraser;
+        bool erasing;
         readonly TMP_Text wallet, hint, selectedName, details;
         readonly TMP_Text[] stocks;
         readonly Image selectedImage;
@@ -74,18 +73,35 @@ public sealed partial class RuStoreMenu
             Key(header, "Cancel", L("Отмена", "Cancel"), .675f, .805f, Cancel);
             save = Key(header, "Save", L("Сохранить", "Save"), .811f, .993f, Save, true);
             status = Strip("Hint");
-            hint = Label(status, "Message", "", .016f, .09f, .85f, .91f, 24);
+            hint = Label(status, "Message", "", .016f, .09f, .719f, .91f, 24);
             hint.alignment = TextAlignmentOptions.MidlineLeft;
+            eraser = Key(status, "Eraser", L("Ластик", "Eraser"), .729f, .851f, ToggleEraser);
             Key(status, "ZoomOut", "-", .857f, .922f, () => Zoom(1.25f));
             Key(status, "ZoomIn", "+", .928f, .993f, () => Zoom(.8f));
 
             shelf = Strip("Inventory");
+            var viewport = Node(shelf, "Viewport", .004f, .04f, .996f, 1);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
+            const float visible = 7.6f;
+            float fraction = visible / titles.Length;
+            row = Node(viewport, "Items", 0, 0, 1 / fraction, 1);
+            row.pivot = new Vector2(0, .5f);
+            row.anchoredPosition = Vector2.zero;
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = row;
+            scroll.vertical = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 90;
+            indicator = Icon(shelf, "Position", .008f, .02f, .008f + fraction, .061f).rectTransform;
+            indicator.GetComponent<Image>().color = Brass;
+            scroll.onValueChanged.AddListener(offset => Indicate(offset.x));
             for (int i = 0; i < titles.Length; i++)
             {
                 var kind = (CampKind)i;
-                float x = (i % 8) / 9f;
-                var key = Key(shelf, kind.ToString(), titles[i], x + .004f, x + 1f / 9f - .004f, () => Pick(kind));
-                inventory[i] = key;
+                var key = Key(row, kind.ToString(), titles[i], (i + .034f) / titles.Length,
+                    (i + .966f) / titles.Length, () => Pick(kind));
                 var label = key.GetComponentInChildren<TMP_Text>();
                 Place(label.transform, .02f, .274f, .98f, .55f);
                 label.fontSizeMax = 23;
@@ -93,8 +109,6 @@ public sealed partial class RuStoreMenu
                 stocks[i] = Label(key.transform, "Stock", "", .03f, .03f, .97f, .267f, 19);
             }
 
-            page = Key(shelf, "Decor", "", 8f / 9f + .004f, .996f, () => ShowPage(!decor), true);
-            ShowPage(false);
             tools = Strip("Placement");
             selectedImage = Icon(tools, "Item", .018f, .13f, .092f, .87f);
             selectedName = Label(tools, "Selected", "", .10f, .48f, .277f, .91f, 27);
@@ -114,12 +128,17 @@ public sealed partial class RuStoreMenu
             ResetTool();
         }
 
-        void ShowPage(bool second)
+        void Indicate(float position)
         {
-            decor = second;
-            for (int i = 0; i < inventory.Length; i++)
-                inventory[i].gameObject.SetActive((i >= (int)CampKind.Flowers) == second);
-            page.GetComponentInChildren<TMP_Text>(true).text = second ? L("К базе", "Back") : L("Декор", "Decor");
+            float width = .984f / row.anchorMax.x;
+            float x = .008f + Mathf.Clamp01(position) * (.984f - width);
+            Place(indicator, x, .02f, x + width, .061f);
+        }
+
+        void ToggleEraser()
+        {
+            erasing = !erasing;
+            ResetTool();
         }
 
         RectTransform Strip(string name)
@@ -210,13 +229,18 @@ public sealed partial class RuStoreMenu
             Enable(redo, draft.CanRedo);
             Enable(save, true, true);
             UpdateBill();
-            Hint(L("Нажмите на предмет, чтобы перенести. Ведите пальцем для обзора.",
-                "Tap an item to move it. Drag to look around."), Paper);
+            Enable(eraser, true, erasing);
+            Hint(erasing ? L("Ведите по предметам одного вида. Два пальца для обзора.",
+                "Swipe over items of one kind. Pan with two fingers.") :
+                L("Листайте предметы внизу. Коснитесь объекта на карте, чтобы перенести.",
+                    "Swipe the row below. Tap an object on the map to move it."), Paper);
             Draw();
         }
 
         void Pick(CampKind kind, CampPiece item = null)
         {
+            erasing = false;
+            Enable(eraser, true);
             stroke.Clear();
             previousStroke.Clear();
             tool = kind;

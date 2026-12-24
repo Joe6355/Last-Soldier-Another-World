@@ -13,6 +13,8 @@ public sealed partial class RuStoreMenu
         bool multi, pinching, tracking, dragging, previousPoint;
         int finger;
         List<Vector2> stroke = new List<Vector2>(), previousStroke = new List<Vector2>();
+        readonly HashSet<int> erased = new HashSet<int>();
+        CampKind? eraseKind;
         bool Painting => tool == CampKind.Path && moving == null;
         Vector2 previousFocus, previousFrom, previousTo, down, last, viewport;
         float previousGap, nextDraw;
@@ -28,6 +30,11 @@ public sealed partial class RuStoreMenu
             if (panel == null || camera == null) { Canvas.preWillRenderCanvases -= Resize; return; }
             var size = panel.rect.size;
             if (size == viewport) return;
+            if (viewport.x > 0)
+            {
+                row.anchoredPosition *= size.x / viewport.x;
+                Indicate(-row.anchoredPosition.x / Mathf.Max(1f, (row.anchorMax.x - 1) * size.x * .992f));
+            }
             viewport = size;
             float wide = Mathf.InverseLerp(1.8f, 2.15f, size.x / Mathf.Max(size.y, 1));
             float top = .90f - wide * .018f, dock = .148f + wide * .023f, bottom = dock + .085f + wide * .019f;
@@ -152,6 +159,11 @@ public sealed partial class RuStoreMenu
             previousPoint = hasPoint;
             previousFrom = from;
             previousTo = to;
+            if (erasing)
+            {
+                eraseKind = null;
+                erased.Clear();
+            }
             if (Painting)
             {
                 (previousStroke, stroke) = (stroke, previousStroke);
@@ -165,6 +177,7 @@ public sealed partial class RuStoreMenu
         {
             if (!tracking) return;
             tracking = false;
+            if (erasing) { ResetTool(); return; }
             if (Painting) (previousStroke, stroke) = (stroke, previousStroke);
             if (!dragging || !tool.HasValue) return;
             hasPoint = previousPoint;
@@ -178,6 +191,7 @@ public sealed partial class RuStoreMenu
             if (!tracking) return;
             if (!OnField(screen)) { StopDrag(); return; }
             if (!dragging && Vector2.Distance(screen, down) > Mathf.Max(7, Screen.height * .012f)) dragging = true;
+            if (erasing && !released && (!dragging || screen == last)) return;
             if (Painting && dragging)
             {
                 Vector2 next = World(screen);
@@ -186,13 +200,44 @@ public sealed partial class RuStoreMenu
                     stroke.Add(next);
             }
             if (released) tracking = false;
-            if (!tool.HasValue && dragging) Pan(World(last) - World(screen));
+            if (erasing) Erase(World(last), World(dragging ? screen : down), released);
+            else if (!tool.HasValue && dragging) Pan(World(last) - World(screen));
             else if (released || dragging && screen != last && Time.unscaledTime >= nextDraw)
             {
                 Gesture(World(down), World(dragging ? screen : down));
                 nextDraw = Time.unscaledTime + .04f;
             }
             last = screen;
+        }
+
+        void Erase(Vector2 start, Vector2 finish, bool released)
+        {
+            // Lock each gesture to one layer, so a path can be erased under a lamp or gate.
+            int before = erased.Count;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, finish) / .2f));
+            for (int i = 0; i <= steps; i++)
+            {
+                var item = Hit(Vector2.Lerp(start, finish, (float)i / steps), false, eraseKind);
+                if (item == null) continue;
+                eraseKind = item.kind;
+                erased.Add(item.id);
+            }
+            if (erased.Count == 0) return;
+            if (before != erased.Count)
+            {
+                if (draft.PreviewRemoval(erased))
+                {
+                    Hint(titles[(int)eraseKind.Value] + "  × " + erased.Count, allowed);
+                    UpdateBill();
+                }
+                else Hint(draft.Error, denied);
+                Draw();
+            }
+            if (!released) return;
+            string reason = draft.Error;
+            draft.Apply();
+            ResetTool();
+            if (reason != null) Hint(reason, denied);
         }
 
         void Gesture(Vector2 start, Vector2 finish)
@@ -232,14 +277,14 @@ public sealed partial class RuStoreMenu
             }
         }
 
-        CampPiece Hit(Vector2 point, bool flowersOnly = false)
+        CampPiece Hit(Vector2 point, bool flowersOnly = false, CampKind? only = null)
         {
             CampPiece nearest = null;
             float best = float.PositiveInfinity;
-            float pad = Mathf.Clamp(camera.orthographicSize * .035f, .12f, .37f);
+            float pad = erasing && dragging ? .07f : Mathf.Clamp(camera.orthographicSize * .035f, .12f, .37f);
             foreach (var p in draft.Plan.pieces)
             {
-                if (flowersOnly && p.kind != CampKind.Flowers) continue;
+                if ((only.HasValue && p.kind != only) || (flowersOnly && p.kind != CampKind.Flowers)) continue;
                 var delta = point - p.pos;
                 var half = CampLayout.Size(p.kind, p.turn) * .5f;
                 if (Mathf.Abs(delta.x) > half.x + pad || delta.y < -half.y - pad
@@ -253,7 +298,7 @@ public sealed partial class RuStoreMenu
                 best = distance;
                 nearest = p;
             }
-            if (nearest != null && !flowersOnly) return nearest;
+            if ((nearest != null && !flowersOnly) || (only.HasValue && only != CampKind.Flowers)) return nearest;
             float radius = Mathf.Min(.16f + pad, .38f);
             foreach (var pair in ground.flowers)
             {

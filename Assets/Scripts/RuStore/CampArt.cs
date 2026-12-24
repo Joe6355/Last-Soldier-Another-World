@@ -14,8 +14,9 @@ public static partial class CampArt
     }
 
     static readonly Sprite[,] pieces = new Sprite[CampLayout.Kinds, 4];
-    static readonly Sprite[] paths = new Sprite[16], crops = new Sprite[3], traders = new Sprite[5], houses = new Sprite[4], lamps = new Sprite[4];
-    static readonly Sprite[] fires = new Sprite[4];
+    static readonly Sprite[] paths = new Sprite[256], crops = new Sprite[3], traders = new Sprite[5], houses = new Sprite[4], lamps = new Sprite[4];
+    static readonly Sprite[,] fires = new Sprite[4, 6];
+    static Sprite crystal;
     static Sprite eastTrail, northTrail;
     static readonly Sprite[,] banks = new Sprite[2, 4];
     static Sprite sign, seeds, glow, dash, chicken, tentFlap, bulb;
@@ -30,7 +31,7 @@ public static partial class CampArt
         turn &= 3;
         if (kind == CampKind.Chicken) return Chicken();
         if (kind == CampKind.Lamp && lit) return lamps[turn];
-        if (kind == CampKind.Firepit && lit) return fires[turn];
+        if (kind == CampKind.Firepit && lit) return fires[turn, 0];
         return pieces[(int)kind, turn];
     }
 
@@ -66,7 +67,7 @@ public static partial class CampArt
             if (phase == 1 || phase == 3 || phase == 4 || phase == 6)
                 return sides == 5 ? eastTrail : northTrail;
         }
-        return paths[sides & 15];
+        return paths[sides];
     }
 
     // 0 and 1 tile together, 2 and 3 taper off at the west and east ends respectively.
@@ -80,6 +81,12 @@ public static partial class CampArt
     public static Sprite Seeds { get { Prepare(); return seeds; } }
     public static Sprite Dash { get { Prepare(); return dash; } }
     public static Sprite Bulb { get { Prepare(); return bulb; } }
+    public static Sprite Crystal { get { Prepare(); return crystal; } }
+    public static Sprite Flame(int style, float time)
+    {
+        Prepare();
+        return fires[style & 3, Mathf.FloorToInt(time * 9) % fires.GetLength(1)];
+    }
     public static Sprite Glow { get { Prepare(); return glow; } }
     public static RuntimeAnimatorController ChickenController { get { Chicken(); return chickenController; } }
 
@@ -108,7 +115,7 @@ public static partial class CampArt
     {
         if (texture != null) return;
         // Pack rows by height, reserving a one-texel border on every side.
-        var sheet = new Texture2D(256, 416, TextureFormat.RGBA32, false)
+        var sheet = new Texture2D(256, 672, TextureFormat.RGBA32, false)
         {
             name = "RuStore camp", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
@@ -150,7 +157,9 @@ public static partial class CampArt
         for (int i = 0; i < 4; i += 2) pieces[(int)CampKind.Bed, i] = Add("Bed" + i, Bed(i), 32);
         for (int i = 0; i < 2; i++) traders[i] = Add("Grocer" + i, Grocer(i), 32);
         for (int i = 0; i < 3; i++) traders[2 + i] = Add("Grocer side " + i, GrocerSide(i), 32);
-        for (int i = 0; i < 16; i++) paths[i] = Add("Footpath" + i, Trail(i), 24);
+        for (int i = 0; i < paths.Length; i++)
+            if (((i >> 4) & ~CampLayout.InnerCorners(i)) == 0)
+                paths[i] = Add("Footpath" + i, Trail(i), 24);
         eastTrail = Add("Worn trail E", Trail(5, true), 24);
         northTrail = Add("Worn trail N", Trail(10, true), 24);
         pieces[(int)CampKind.Path, 0] = pieces[(int)CampKind.Path, 2] = paths[5];
@@ -181,8 +190,11 @@ public static partial class CampArt
         {
             var item = (CampKind)kind;
             pieces[kind, style] = Add(item.ToString() + style, Ornament(item, style), 24);
-            if (item == CampKind.Firepit) fires[style] = Add("Embers" + style, Ornament(item, style, true), 24);
+            if (item == CampKind.Firepit)
+                for (int frame = 0; frame < fires.GetLength(1); frame++)
+                    fires[style, frame] = Add($"Flame {style}.{frame}", Ornament(item, style, frame), 24);
         }
+        crystal = Add("Rift crystal", RiftStone(), 27);
         sheet.Apply(false, true);
         texture = sheet;
     }
@@ -193,6 +205,8 @@ public static partial class CampArt
         static Color32 Rgb(int c, byte alpha = 255) => new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, alpha);
         return key switch
         {
+            'X' => Rgb(0x482f68), 'x' => Rgb(0x79539f), 'z' => Rgb(0xab73df),
+            'Z' => Rgb(0xecadff),
             'k' => Rgb(0x18202c), 'o' => Rgb(0x263543), 's' => Rgb(0x395068), 'm' => Rgb(0x6387a0),
             'l' => Rgb(0x99c6d6), 'c' => Rgb(0xc7e6ea), 'w' => Rgb(0xfffbea), 'b' => Rgb(0x264d75),
             'g' => Rgb(0x193f40), 'f' => Rgb(0x226454), 'e' => Rgb(0x368563), 'a' => Rgb(0x77b27b),

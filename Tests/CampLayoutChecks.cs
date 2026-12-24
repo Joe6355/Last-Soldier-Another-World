@@ -87,6 +87,8 @@ public static class CampLayoutChecks
         corrupt.pieces[0].planted = new long[4];
         Check(Plain().Validate(corrupt, saved) != null, "cannot add crop slots");
         Check(draft.Preview(CampKind.Bed, default, Vector2.zero) && draft.NextCost == 300 && draft.Apply(), "second bed");
+        Check(!draft.PreviewRemoval(new[] { draft.Plan.pieces[1].id, 7 }) && !draft.Apply() &&
+            draft.Plan.pieces.Count == 2 && draft.Plan.pieces[0].HasCrop && draft.Cost == 300, "no partial erasure on crops");
         Check(draft.Preview(CampKind.Bed, default, new Vector2(-2, 2)) && draft.NextCost == 600, "third bed");
         var farm = new CampDraft(new CampLayout(), Plain(), 3000);
         for (int i = 0; i < 10; i++)

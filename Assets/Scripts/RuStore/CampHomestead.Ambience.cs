@@ -145,6 +145,12 @@ public sealed partial class CampHomestead
 
     void AnimateLights(float time)
     {
+        for (int i = 0; i < activeProps; i++)
+        {
+            Prop prop = props[i];
+            if (prop.piece.kind == CampKind.Firepit && Lit(prop.piece))
+                prop.art.sprite = CampArt.Flame(prop.piece.turn, time + i * .17f);
+        }
         if (!snow || winterWorld == null || winterWorld.CampFir == null) return;
         if (decoratedFir != winterWorld.CampFir) PrepareLights();
         float strength = Mathf.Lerp(.24f, 1, darkness);
@@ -195,6 +201,8 @@ public sealed partial class CampHomestead
             tentEntry.enabled = tentLight.enabled = evening;
             tentLight.color = Gold * new Color(1, 1, 1, .34f + .47f * darkness);
         }
+        if (editor == null)
+            for (int i = 0; i < activeSeams; i++) seams[i].color = sunlight;
         for (int i = 0; i < activeProps; i++) Shade(props[i]);
         RefreshCrops();
         MixSounds();
@@ -206,7 +214,9 @@ public sealed partial class CampHomestead
     {
         bool lit = Lit(prop.piece);
         if (CampLayout.LightSource(prop.piece.kind))
-            prop.art.sprite = CampArt.Item(prop.piece.kind, prop.piece.turn, lit);
+            prop.art.sprite = lit && prop.piece.kind == CampKind.Firepit
+                ? CampArt.Flame(prop.piece.turn, Time.unscaledTime)
+                : CampArt.Item(prop.piece.kind, prop.piece.turn, lit);
         if (prop.glow != null)
         {
             prop.glow.enabled = lit;

@@ -142,6 +142,10 @@ public partial class WaveSpawner
         carrying = guardingFire = fireContested = false;
         sortieClearCoins = alreadyCleared ? Mathf.Clamp(Prefs.GetInt(SortieClearCoinsKey, -1), -1, SortieCoins(stage)) : -1;
         signalTime = nextReinforcement = nextHint = 0;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        patrolStep = 0;
+        beacon = previousBeacon = warmGround = null;
+#endif
         ShowArenaPlayer();
         ShowSpawnerUI();
         BuildSortieHud();
@@ -220,7 +224,12 @@ public partial class WaveSpawner
         prop.transform.SetParent(parent, false);
         prop.transform.position = position;
         var renderer = prop.GetComponent<SpriteRenderer>();
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        renderer.sprite = spriteName == "Crystal" ? CampArt.Crystal :
+            spriteName == "Beacon" ? CampArt.Flame(0, Time.time) : Resources.Load<Sprite>("Sorties/" + spriteName);
+#else
         renderer.sprite = Resources.Load<Sprite>("Sorties/" + spriteName);
+#endif
         renderer.sortingLayerID = heroSprite != null ? heroSprite.sortingLayerID : 0;
         // Camp terrain and the resting hero both use order zero.
         renderer.sortingOrder = heroSprite != null ? Mathf.Max(1, heroSprite.sortingOrder - 1) : 7;
@@ -250,6 +259,69 @@ public partial class WaveSpawner
     private bool CanTrackObjective => GameProgress.IsReady && Time.timeScale > 0 && !YG.YG2.isPauseGame && !YG.YG2.nowAdsShow
         && arenaPlayer != null && !arenaPlayer.IsAwaitingRevive && arenaPlayer.hp > 0;
 
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    // Indices in SampleScene's regular enemy list. A sortie always reports wave one,
+    // so the normal introductory wave selection would only send the first two slimes.
+    enum PatrolUnit { Mini, Slime, RedSlime, Bomber, Shield, Mage, Healer, Orc, Ghost }
+    static readonly PatrolUnit[] riftGuard = { PatrolUnit.Bomber, PatrolUnit.Slime, PatrolUnit.Mage,
+        PatrolUnit.RedSlime, PatrolUnit.Shield, PatrolUnit.Mini };
+    static readonly PatrolUnit[] convoyGuard = { PatrolUnit.Mage, PatrolUnit.Shield, PatrolUnit.Mini,
+        PatrolUnit.Bomber, PatrolUnit.Ghost, PatrolUnit.Slime };
+    static readonly PatrolUnit[] fireGuard = { PatrolUnit.Shield, PatrolUnit.Bomber, PatrolUnit.Mage,
+        PatrolUnit.RedSlime, PatrolUnit.Orc, PatrolUnit.Ghost };
+    readonly WaveConfig patrolWave = new WaveConfig();
+    int patrolStep;
+    SpriteRenderer beacon, previousBeacon, warmGround;
+
+    void SendPatrol(Transform target)
+    {
+        var units = Rift ? riftGuard : Delivery ? convoyGuard : fireGuard;
+        var unit = units[patrolStep % units.Length];
+        // Once the first objective is completed, send support behind the front line.
+        if (patrolStep % units.Length == 5 && (delivered > 0 || signalTime > 12 || Rift && sortieTargets.Exists(t => !t.gameObject.activeSelf)))
+            unit = PatrolUnit.Healer;
+        patrolWave.minDifficulty = patrolWave.maxDifficulty = (int)unit;
+        Vector3 position;
+        if (Rift)
+        {
+            position = target.position + (patrolStep % 2 == 0 ? Vector3.up : Vector3.down) * 1.65f;
+        }
+        else
+        {
+            // Alternate approaches to the fire. On a supply run the patrol intercepts the route.
+            Vector3 hero = arenaPlayer.transform.position;
+            Vector3 approach = Delivery ? (target.position - hero).normalized : Vector3.up;
+            if (approach.sqrMagnitude < .01f) approach = Vector3.up;
+            float angle = Delivery ? (patrolStep % 2 == 0 ? 32 : -48) : 137.5f * patrolStep;
+            position = (Delivery ? hero : target.position) + Quaternion.Euler(0, 0, angle) * approach * 7.5f;
+        }
+        if (SpawnEnemyAt(patrolWave, position)) patrolStep++;
+    }
+
+    void AnimateBeacon()
+    {
+        if (beacon == null || beacon.transform != sortiePost)
+        {
+            previousBeacon = beacon;
+            beacon = sortiePost.GetComponent<SpriteRenderer>();
+            if (sortie == Sortie.Embers && delivered == 0)
+                sortieTargets[1].GetComponent<SpriteRenderer>().sprite = CampArt.Item(CampKind.Firepit);
+            warmGround = new GameObject("Firelight", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+            warmGround.transform.SetParent(sortiePost, false);
+            warmGround.transform.localPosition = new Vector3(0, -.2f, .05f);
+            warmGround.sprite = CampArt.Glow;
+            warmGround.sortingLayerID = beacon.sortingLayerID;
+            warmGround.sortingOrder = beacon.sortingOrder - 1;
+            warmGround.transform.localScale = Vector3.one * 2.45f;
+        }
+        float time = Time.time;
+        beacon.sprite = CampArt.Flame(0, time);
+        if (previousBeacon != null) previousBeacon.sprite = CampArt.Flame(0, time + .31f);
+        float flicker = .57f + .11f * Mathf.Sin(time * 9) + .05f * Mathf.Sin(time * 23);
+        warmGround.color = new Color(1f, .55f, .12f, fireContested ? .24f : flicker);
+    }
+#endif
+
     private void UpdateSortie()
     {
         if (!CanTrackObjective) return;
@@ -278,6 +350,9 @@ public partial class WaveSpawner
                 if (nearby != guardingFire || contested != fireContested) nextHint = 0;
                 guardingFire = nearby;
                 fireContested = contested;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                AnimateBeacon();
+#endif
                 if (contested) signalTime = Mathf.Max(0, signalTime - Time.deltaTime);
                 else if (nearby) signalTime += Time.deltaTime;
                 if (signalTime >= FireDuration)
@@ -296,9 +371,13 @@ public partial class WaveSpawner
             }
             if (Time.time >= nextReinforcement && activeEnemies.Count < 5)
             {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+                if (target != null) SendPatrol(target);
+#else
                 var wave = waves[Mathf.Min(IsWinter(sortie) ? 2 : (int)sortie - 1, waves.Count - 1)];
                 if (Rift) SpawnEnemyAt(wave, target.position + Vector3.up * 1.5f);
                 else SpawnEnemy(wave);
+#endif
                 nextReinforcement = Time.time + 3.5f;
             }
         }
@@ -455,6 +534,10 @@ public partial class WaveSpawner
         sortiePointer.rectTransform.sizeDelta = new Vector2(42, 42);
         sortiePointer.sprite = Resources.Load<Sprite>("Sorties/Pointer");
         sortiePointer.preserveAspect = true; sortiePointer.raycastTarget = false; sortiePointer.enabled = false;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        // Pointer.png already has a dark pixel outline. Extra UI copies blur the arrowhead.
+        if (Rift) return;
+#endif
         var outline = sortiePointer.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color32(12, 25, 21, 245);
         outline.effectDistance = new Vector2(3, -3);
@@ -576,6 +659,20 @@ public partial class WaveSpawner
         Vector2 delta = point - area.center;
         float ratio = Mathf.Max(Mathf.Abs(delta.x) / Mathf.Max(1, half.x), Mathf.Abs(delta.y) / Mathf.Max(1, half.y));
         sortiePointer.enabled = projected.z > 0f && (hunting ? !safe.Contains(point) : guide || ratio > 1f);
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (Rift && !arenaCleared)
+        {
+            // A visible crystal is its own marker, even outside the central navigation box.
+            Vector2 uv = Rect.PointToNormalized(safe, point);
+            bool obscured = uv.y > .83f || uv.y < .06f || uv.x < .03f || uv.x > .97f ||
+                uv.x > .77f && uv.y < .59f || uv.x < .26f && uv.y < .36f;
+            if (!obscured)
+            {
+                pointedObjective = target;
+                sortiePointer.enabled = false;
+            }
+        }
+#endif
         if (!sortiePointer.enabled) return;
         sortiePointer.color = hunting ? new Color32(255, 153, 114, 255) : Color.white;
 
@@ -591,6 +688,9 @@ public partial class WaveSpawner
                 pointedObjective = target;
             }
             size = ObjectiveArrowSize * Mathf.SmoothStep(1f, 1.24f, (objectivePulseUntil - Time.unscaledTime) / ObjectiveArrowPulse);
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            if (Rift && !arenaCleared) size *= .74f;
+#endif
             float gap = size * canvas.scaleFactor * .58f + safe.height * .035f;
             Vector2 above = point + Vector2.up * gap, below = point - Vector2.up * gap;
             Vector2 hero = sortieCamera.WorldToScreenPoint(arenaPlayer.transform.position);
@@ -604,6 +704,14 @@ public partial class WaveSpawner
                     area.center + Vector2.ClampMagnitude(marker - area.center, Mathf.Max(0f, delta.magnitude - gap));
             }
         }
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (Rift && !arenaCleared)
+        {
+            // A short compass needle at the player's shoulder cannot be mistaken for an enemy marker.
+            Vector2 origin = sortieCamera.WorldToScreenPoint(arenaPlayer.transform.position);
+            marker = origin + (point - origin).normalized * (Mathf.Min(safe.width, safe.height) * .112f);
+        }
+#endif
         rect.sizeDelta = Vector2.one * size;
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)rect.parent, marker,
             canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, out var position))

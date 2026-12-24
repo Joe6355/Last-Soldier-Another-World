@@ -64,15 +64,34 @@ public sealed class CampLayout
 
     public static int Sides(CampPiece piece, List<CampPiece> pieces)
     {
-        int mask = 0;
+        int mask = 0, diagonals = 0;
         foreach (var other in pieces)
         {
             if (other.kind != CampKind.Path || other == piece) continue;
             var delta = other.pos - piece.pos;
-            for (int i = 0; i < Directions.Length; i++)
-                if ((delta - Directions[i]).sqrMagnitude < .36f) mask |= 1 << i;
+            int x = Mathf.RoundToInt(delta.x), y = Mathf.RoundToInt(delta.y);
+            if (Mathf.Abs(x) > 1 || Mathf.Abs(y) > 1 ||
+                Mathf.Abs(delta.x - x) > .02f || Mathf.Abs(delta.y - y) > .02f) continue;
+            if (x != 0 && y != 0) diagonals |= (x > 0 ? 1 : 2) << (y > 0 ? 0 : 2);
+            else mask |= x > 0 ? 1 : y > 0 ? 2 : x < 0 ? 4 : 8;
         }
-        return mask;
+        // Only fill the inner corner of a complete 2x2 block. An elbow keeps its rounded edge.
+        return mask | ((diagonals & InnerCorners(mask)) << 4);
+    }
+
+    internal static int InnerCorners(int sides)
+    {
+        int eastWest = (sides & 1) | ((sides & 4) >> 1);
+        return ((sides & 2) != 0 ? eastWest : 0) | ((sides & 8) != 0 ? eastWest << 2 : 0);
+    }
+
+    // Old saves may have different grid origins on either side of a join.
+    // Bridge only adjacent ends. A one-cell eraser gap and diagonals must stay open.
+    internal static bool StaggeredJoin(Vector2 delta)
+    {
+        float a = Mathf.Abs(delta.x), b = Mathf.Abs(delta.y);
+        float along = Mathf.Max(a, b), across = Mathf.Min(a, b);
+        return along <= 1.55f && across <= .55f && (Mathf.Abs(along - 1) > .02f || across > .02f);
     }
 
     public int Count(CampKind kind)
@@ -590,17 +609,25 @@ public sealed class CampDraft
         return true;
     }
 
-    public bool Remove(int id)
+    public bool Remove(int id) => PreviewRemoval(new[] { id }) && Apply();
+
+    public bool PreviewRemoval(ICollection<int> ids)
     {
         Discard();
+        if (ids.Count == 0) return false;
         var next = Plan.Fork();
-        if (id < 0 && ground.flowers.ContainsKey(id) && !next.picked.Contains(id)) next.picked.Add(id);
-        else if (!next.pieces.Remove(next.Find(id)))
+        foreach (int id in ids)
         {
-            Error = text("Предмет не найден", "Item not found");
-            return false;
+            if (id < 0 && ground.flowers.ContainsKey(id) && !next.picked.Contains(id)) next.picked.Add(id);
+            else if (!next.pieces.Remove(next.Find(id)))
+            {
+                Error = text("Предмет не найден", "Item not found");
+                return false;
+            }
         }
-        return Check(next) && Apply();
+        if (!Check(next)) return false;
+        Underneath = next;
+        return true;
     }
 
     public bool Preview(CampKind kind, Vector2 from, Vector2 to, int turn = 0, int light = 0, CampPiece moving = null,
@@ -650,7 +677,11 @@ public sealed class CampDraft
             }
             if (!Replacing && (moving == null || moving.pos != to))
             {
-                if (path) piece.pos = SnapPath(to, out _);
+                if (path)
+                {
+                    piece.pos = SnapPath(to, out bool matched);
+                    if (!matched && stroke != null) piece.pos = PathGrid(to);
+                }
                 else if (rail) piece.pos = SnapRail(to, piece.turn, kind == CampKind.Gate);
             }
             preview.Add(piece);
@@ -688,6 +719,9 @@ public sealed class CampDraft
         return Check(next);
     }
 
+    // A disconnected finger stroke starts on the same lattice as the camp entrance.
+    static Vector2 PathGrid(Vector2 pos) => new Vector2(Mathf.Floor(pos.x) + .5f, Mathf.Round(pos.y));
+
     // Retain every bend. Between sparse input events walk the crossed grid
     // boundaries in order so the 4-way sprites always share an edge.
     readonly HashSet<Vector2Int> paintedCells = new HashSet<Vector2Int>();
@@ -697,6 +731,7 @@ public sealed class CampDraft
         var origin = SnapPath(samples[0], out bool anchored);
         if (!anchored)
         {
+            origin = PathGrid(samples[0]);
             // An unconnected road still needs to align when crossing an old one.
             float best = 1.1f * 1.1f;
             foreach (var old in Underneath.pieces)

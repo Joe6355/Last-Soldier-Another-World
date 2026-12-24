@@ -21,6 +21,8 @@ public sealed partial class CampHomestead
     readonly List<Prop> props = new List<Prop>();
     readonly List<SpriteRenderer> edges = new List<SpriteRenderer>();
     readonly List<int> edgeKinds = new List<int>();
+    readonly List<SpriteRenderer> seams = new List<SpriteRenderer>();
+    int activeSeams;
     readonly List<CampPiece> links = new List<CampPiece>();
     readonly List<Rect> tallProps = new List<Rect>();
     readonly (Vector2 from, List<Vector2> steps)[] patrol = new (Vector2, List<Vector2>)[Walk.Length];
@@ -84,6 +86,7 @@ public sealed partial class CampHomestead
     void Render(CampLayout plan, List<CampPiece> preview, bool valid)
     {
         RenderFlowers(plan);
+        activeSeams = 0;
         activeProps = 0;
         tallProps.Clear();
         links.Clear();
@@ -146,9 +149,31 @@ public sealed partial class CampHomestead
                 }
             }
             Shade(prop);
+            if (p.kind == CampKind.Path) JoinOldPaths(prop);
         }
+        for (int i = activeSeams; i < seams.Count; i++) seams[i].enabled = false;
         for (int i = activeProps; i < props.Count; i++) props[i].art.gameObject.SetActive(false);
         RefreshCrops();
+    }
+
+    void JoinOldPaths(Prop prop)
+    {
+        // The later item owns the link so a green preview never recolours the existing road.
+        for (int i = 0; i < activeProps - 1; i++)
+        {
+            if (links[i].kind != CampKind.Path) continue;
+            Vector2 a = links[i].pos, d = prop.piece.pos - a;
+            if (!CampLayout.StaggeredJoin(d)) continue;
+            if (activeSeams == seams.Count)
+                seams.Add(SpriteAt("Trail join", CampArt.Path(5), Vector2.zero, -2.23f));
+            var join = seams[activeSeams++];
+            Vector2 mid = a + d * .5f;
+            join.transform.SetPositionAndRotation(new Vector3(mid.x, mid.y, -2.23f),
+                Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg));
+            join.transform.localScale = new Vector3(d.magnitude, 1, 1);
+            join.color = prop.art.color;
+            join.enabled = true;
+        }
     }
 
     void RefreshCrops()

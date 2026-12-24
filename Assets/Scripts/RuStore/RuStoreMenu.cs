@@ -362,7 +362,14 @@ public sealed partial class RuStoreMenu : MonoBehaviour
             var icon = Node(row, "Icon", .012f, .08f, .10f, .92f).gameObject.AddComponent<Image>();
             string art = stage == WaveSpawner.Sortie.Breach ? "Crystal" : stage == WaveSpawner.Sortie.Convoy ? "Supplies"
                 : stage == WaveSpawner.Sortie.Beacon ? "Beacon" : "Patch";
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            icon.sprite = art == "Crystal" ? CampArt.Crystal :
+                art == "Beacon" ? CampArt.Item(CampKind.Firepit, 0, true) : Resources.Load<Sprite>("Sorties/" + art);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+#else
             icon.sprite = Resources.Load<Sprite>("Sorties/" + art); icon.preserveAspect = true; icon.raycastTarget = false;
+#endif
             var title = Text(Node(row, "Mission", .12f, .51f, .74f, .94f), "Name", WaveSpawner.SortieTitle(stage), 30);
             title.alignment = TextAlignmentOptions.MidlineLeft;
             title.color = new Color32(245, 218, 151, 255);

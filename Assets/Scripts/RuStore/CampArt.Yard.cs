@@ -3,9 +3,44 @@ using UnityEngine;
 
 public static partial class CampArt
 {
+    // Anchor the main facet over the centre of the round hit area.
+    static Tile RiftStone()
+    {
+        var p = new Tile(25, 25);
+        p.Disk(12, 21, 11, 3, ':');
+        p.Disk(12, 20, 10, 3, 'k');
+        p.Disk(12, 20, 9, 2, 's');
+        p.Bar(5, 20, 4, 1, 'm');
+        p.Bar(16, 20, 4, 1, 'm');
+        p.Stamp(6, 1,
+            "......k......",
+            ".....kZk.....",
+            "....kwZZk....",
+            "...kwZZzzk...",
+            "..kwZZZzzxk..",
+            ".kwZZZZzzxxk.",
+            "kwZZZwwzzxxxk",
+            "kwwwwZZzzxxxk",
+            "kZwwZzzzzxxxk",
+            "kZwZZzzzzxxXk",
+            "kZZZZzzzzxxXk",
+            "kZZZzzzzzxxXk",
+            "kZZZzzzzxxxXk",
+            "kZZzzzzzxxxXk",
+            ".kZzzzzxxxxk.",
+            "..kzzzxxxxk..",
+            "...kzzxxxk...",
+            "....kzxxk....",
+            ".....kxk.....",
+            "......k......");
+        p.Stamp(1, 11, ".kk.....", ".kZkk...", ".kwZZk..", ".kZzzxk.", "..kzzxk.", "..kzxxXk", "...kxxXk", "....kkk.");
+        p.Stamp(16, 11, ".....kk.", "...kkZk.", "..kZZwk.", ".kzzxXk.", ".kzzxk..", "kZzxXk..", "kzxXk...", ".kkk....");
+        return p;
+    }
+
     // Decorations share the same 24 px grid and palette as the existing rails.
     // Style changes the paint and facing, never the object's upright silhouette.
-    static Tile Ornament(CampKind kind, int style, bool lit = false)
+    static Tile Ornament(CampKind kind, int style, int flame = -1)
     {
         bool tall = kind == CampKind.Banner || kind == CampKind.Pine || kind == CampKind.Signpost;
         var p = new Tile(26, tall ? 32 : 22);
@@ -94,9 +129,41 @@ public static partial class CampArt
                     p.Bar(8 + i, 11 + i / 2, 2, 2, 'd');
                     p.Bar(8 + i, 15 - i / 2, 2, 2, 't');
                 }
-                if (lit) p.Stamp(8, 2, "......v....",".....vv....","....vuv....",
-                    ".v..vuuv...","..vvuuuv.v.","..vuuuuvvv.",".vuuyuuvuv.",".vuuyyuuvv.",
-                    "vuuuyyyuuv.","vuyyyyuuuv.",".vuywyyuv..","..vuyuuv...","...vvvv....");
+                if (flame < 0) break;
+                // The coal bed stays still as the core grows, splits and sheds sparks.
+                p.Disk(13, 12, 6, 3, 'd');
+                p.Disk(13, 12, 5, 2, 'q');
+                switch (flame)
+                {
+                    case 0:
+                        p.Stamp(7, 2, "......v", ".....vv", "....vuv", ".v..vuuv", "..vvuuuv.v",
+                            "..vuuuuvvv.v", ".vuuyuuvuvv", ".vuuyyuuvuv", "vuuuyyyuuvv", "vuyyywyyuv", ".vuywwwyuv");
+                        break;
+                    case 1:
+                        p.Stamp(7, 1, ".....v", ".....vv", ".....vuv", "....vuuv..u", "v..vuuuv",
+                            "vv.vuuyuv.v", ".vvuuyyuuvv", ".vuuyyyuuvv", "..vuyyyyuuvv", ".vuuywwyyuv", ".vuywwwyyuv", ".vuywwwyuv");
+                        break;
+                    case 2:
+                        p.Stamp(7, 1, "....u", ".......v", "......vv", "..v..vuv", "..vv.vuv...v",
+                            "..vuvuuvv.vv", ".vuuyuuuvvu", ".vuuyyyuuuv", "vuyyyyyuuv", "vuyywwyuuv", ".vuywwwyyuv", "..vuywwyuv");
+                        break;
+                    case 3:
+                        p.Stamp(7, 3, "...v.....u", "...vv", "...vuv.v", "...vuvvvv.v", ".vvuuuyuvvv",
+                            ".vuuyyyuuuv", "vuuuyyyyuvv", "vuyyyywyuv", ".vuyywwyuv", ".vuywwwyuv");
+                        break;
+                    case 4:
+                        p.Stamp(7, 2, "..u", ".......v", "......vv", "....v.vuv", ".v..vvuuuv.v",
+                            ".vvvuuuyuvv", ".vuuyyyyuvv", "vuuuyywyuuv", ".vuyyywyyuv", ".vuyywwyuv", "..vuywwyuv");
+                        break;
+                    default:
+                        p.Stamp(7, 2, ".......vv", "......vv", "..v..vuv", "....vuuv..v", "....vuuuv.v",
+                            ".vvvuuyuuvv", ".vuuuyyyuuv", ".vuuyyyyuvv", "vuuyywwyuvv", "vuyywwwyuv", ".vuywwwyuv");
+                        break;
+                }
+                p.Bar(11, 13, 5, 1, 'y');
+                p.Bar(12, 14, 3, 1, 'u');
+                p.Dot(8 + flame % 3, 14, 'q');
+                p.Dot(16 + flame % 2, 14, 'u');
                 break;
             default:
                 p.Bar(11, 3, 4, 25, 'k');
@@ -232,6 +299,8 @@ public static partial class CampArt
             int distance = dx * dx + dy * dy;
             if (horizontal) distance = dy * dy;
             if (vertical) distance = Mathf.Min(distance, dx * dx);
+            int corner = (x >= 12 ? 16 : 32) << (y < 12 ? 0 : 2);
+            if ((sides & corner) != 0) distance = 0;
             if (distance > 20 * 20) continue;
             char c = distance > 18 * 18 ? '1' : distance > 16 * 16 ? '2' : distance > 13 * 13 ? '3' : '4';
             p.Dot(x, y, c);
