@@ -28,6 +28,12 @@ public static partial class HomesteadChecks
         }
         Expect(scroll.content.childCount == CampLayout.Kinds &&
             Mathf.Abs(scroll.horizontalNormalizedPosition - (right ? 0 : 1)) < .01f, "Shelf swipe " + right);
+    }
+
+    // Wait for Unity to lay out and unmask newly visible cards before the next touch.
+    static void CheckShelfTap(bool right)
+    {
+        var bounds = Area((RectTransform)Key("Eraser").transform.parent.parent.Find("Inventory/Viewport"));
         var edge = Key(right ? "Bed" : "Banner");
         var screen = Area((RectTransform)edge.transform).center;
         Expect(bounds.Contains(screen) && FirstButtonAt(screen) == edge, "Tap reaches " + edge.name);
@@ -112,9 +118,12 @@ public static partial class HomesteadChecks
         editor.QaAction("Redo");
         Expect(editor.QaPlan.Count(CampKind.Path) == before + 21, "Redo without duplicate tiles");
         SwipeShelf(false);
-        yield return 3;
+        yield return 2;
+        CheckShelfTap(false);
         Shot("shelf", 854,393);
         SwipeShelf(true);
+        yield return 2;
+        CheckShelfTap(true);
         var unchanged = JsonUtility.ToJson(editor.QaPlan);
         int price = editor.QaCost;
         editor.QaAction("Eraser");
@@ -143,6 +152,8 @@ public static partial class HomesteadChecks
         Expect(CampLayout.Sides(tile, editor.QaPlan.pieces) == 255, "All four inner corners filled");
         editor.QaAction("Undo");
         SwipeShelf(false);
+        yield return 2;
+        CheckShelfTap(false);
         int due = editor.QaCost;
         var points = new[] {new Vector2(4.8f,1.9f), new Vector2(6.2f,1.9f), new Vector2(3.5f,1.9f),
             new Vector2(7.45f,1.9f),new Vector2(-1.6f,-2.35f),new Vector2(.3f,-2.35f),new Vector2(2.1f,-2.35f)};
@@ -213,6 +224,8 @@ public static partial class HomesteadChecks
         Choose(section);
         editor.QaAction("Remove");
         SwipeShelf(false);
+        yield return 2;
+        CheckShelfTap(false);
         editor.QaAction("Flowers");
         Choose(flower.pos);
         editor.QaAction("Remove");
