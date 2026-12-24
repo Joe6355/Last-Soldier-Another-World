@@ -51,7 +51,12 @@ public static partial class HomesteadChecks
             "Day mix follows effects slider");
         Warp(new Vector2(-5, 9));
         yield return 4;
-        Expect(Key("Arrange") == null && home.AtHome, "Only show editor on hill");
+        Expect(Key("Arrange") != null && home.AtHome, "Editor extends into the northern pasture");
+        Tap("Arrange");
+        yield return 2;
+        Expect(editor != null && editor.QaPlan.Count(CampKind.Fence) > 0, "Original pasture is editable from inside");
+        editor.QaAction("Cancel");
+        yield return 3;
         hero.TeleportPlayerHome();
         yield return 8;
         Tap("Arrange");

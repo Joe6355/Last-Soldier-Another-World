@@ -123,7 +123,7 @@ public static partial class HomesteadChecks
         yield return 10;
         Expect(Member<SpriteRenderer>(home,"tentEntry").enabled && Member<SpriteRenderer>(home,"tentLight").enabled, "Lit tent");
         Shot("tent");
-        Warp(new Vector2(-7.5f,-4.5f));
+        Warp(new Vector2(-6.25f, -1.85f));
         At(noon.AddDays(1));
         yield return 4;
         Expect(!Member<SpriteRenderer>(home,"tentEntry").enabled && !Member<SpriteRenderer>(home,"tentLight").enabled, "Tent off at noon");
