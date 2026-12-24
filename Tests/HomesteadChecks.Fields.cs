@@ -129,7 +129,23 @@ public static partial class HomesteadChecks
         yield return 12;
         Expect(Mathf.Abs(scroll.horizontalNormalizedPosition * (CampLayout.Kinds - 8) - 4f) < .005f,
             "Flick settles on a whole card");
-        Shot("shelf-middle", 1280, 576);
+        Shot("shelf-middle", 1280, 576, () =>
+        {
+            var bars = Key("Eraser").transform.parent.parent;
+            var layout = editor.GetType().GetMethod("LayoutBars", Private);
+            foreach (float left in new[] { .04f, 0 })
+            {
+                layout.Invoke(editor, new object[] { new Rect(left, 0, .96f, 1) });
+                var head = Area((RectTransform)bars.Find("Header"));
+                Expect(Mathf.Abs(head.xMin - 1280 * left) < 1, "Header respects cutout " + left);
+                foreach (var name in new[] { "Inventory", "Hint", "Placement" })
+                {
+                    var bounds = Area((RectTransform)bars.Find(name));
+                    Expect(Mathf.Abs(bounds.xMin) < 1 && Mathf.Abs(bounds.xMax - 1280) < 1,
+                        name + " stretches edge to edge with cutout " + left);
+                }
+            }
+        });
         SwipeShelf(true);
         yield return 2;
         CheckShelfTap(true);

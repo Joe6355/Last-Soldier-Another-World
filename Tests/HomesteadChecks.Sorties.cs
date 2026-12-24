@@ -10,6 +10,46 @@ public static partial class HomesteadChecks
 {
     public static void Sorties() => Begin("sorties");
 
+    static IEnumerator RunWithMarker(Image pointer, int fps)
+    {
+        Time.captureFramerate = fps;
+        var pad = Member<TouchControl>(touch, "movement");
+        var rect = pointer.rectTransform;
+        var start = hero.transform.position;
+        var cameraStart = view.transform.position;
+        var screenCenter = new Vector2(Screen.width * .5f, Screen.height * .5f);
+        float radius = Mathf.Min(Screen.safeArea.width, Screen.safeArea.height) * .116f;
+        // Project the pivot, not the bounding box of a rotated graphic.
+        Vector2 Marker()
+        {
+            var canvas = pointer.canvas.rootCanvas;
+            return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay
+                ? null : canvas.worldCamera, rect.position);
+        }
+        Vector2 previous = Marker();
+        float drift = 0, jump = 0;
+        pad.OnPointerDown(Pointer(pad, 9, Vector2.zero));
+        for (int i = 0; i < fps * 2; i++)
+        {
+            var direction = i < fps ? Vector2.right : Vector2.up;
+            pad.OnDrag(Pointer(pad, 9, direction * 92));
+            yield return 1;
+            if (!pointer.enabled) throw new System.Exception("Marker blinked during run at " + i);
+            var position = Marker();
+            drift = Mathf.Max(drift, Mathf.Abs(Vector2.Distance(position, screenCenter) - radius));
+            jump = Mathf.Max(jump, Vector2.Distance(position, previous));
+            previous = position;
+        }
+        notes.Add($"Run input {touch.Movement}, radius error {drift:F3} px, max step {jump:F3} px");
+        pad.OnPointerUp(Pointer(pad, 9, Vector2.zero));
+        Expect(Vector2.Distance(start, hero.transform.position) > 1 && Vector2.Distance(cameraStart, view.transform.position) > 1,
+            $"Joystick at {fps} fps, player {start} to {hero.transform.position}, camera {cameraStart} to {view.transform.position}");
+        Expect(drift < .25f && jump < Screen.height * .005f,
+            $"Joystick {fps} fps, radius error {drift:F3} px, max step {jump:F3} px");
+        Time.captureFramerate = 30;
+        yield return 4;
+    }
+
     static IEnumerator Patrols()
     {
         Time.captureFramerate = 30;
@@ -57,36 +97,29 @@ public static partial class HomesteadChecks
                 yield return 7;
                 Expect(pointer.enabled && Mathf.Abs(Mathf.DeltaAngle(heading, pointer.rectTransform.localEulerAngles.z)) < .5f &&
                     Vector2.Distance(marker, pointer.rectTransform.position) < 1f, "Stationary pointer remains fixed");
-                var runStart = hero.transform.position;
-                for (int step = 1; step <= 12; step++)
-                {
-                    Warp(runStart + Vector3.right * (step * .08f));
-                    yield return 1;
-                    float nowAngle = pointer.rectTransform.localEulerAngles.z;
-                    if (!pointer.enabled || Mathf.Abs(Mathf.DeltaAngle(heading, nowAngle)) > 1 ||
-                        Vector2.Distance(marker, pointer.rectTransform.position) > Screen.height * .005f)
-                        throw new System.Exception("Pointer jumped in motion at " + step);
-                    heading = nowAngle;
-                    marker = pointer.rectTransform.position;
-                }
-                notes.Add("Stable arrow through twelve movement steps");
+                var run = RunWithMarker(pointer, 60);
+                while (run.MoveNext()) yield return run.Current;
+                // Running can collect loose coins. Measure the first-clear payout separately.
+                int beforeClear = hero.totalCoins;
                 foreach (var t in targets)
                     if (t.gameObject.activeSelf) t.GetComponent<ArenaFeature>().TakeEnvironmentDamage(3);
                 yield return 6;
-                Expect(WaveSpawner.ClearedSorties == 1 && hero.totalCoins == 2140, "Rift reward, convoy unlocked");
+                Expect(WaveSpawner.ClearedSorties == 1 && hero.totalCoins - beforeClear == 100, $"Rift reward, convoy unlocked stage={WaveSpawner.ClearedSorties}, coins={hero.totalCoins}");
             }
             else if (stage == Stage.Convoy || stage == Stage.Gifts)
             {
+                int beforeClear = hero.totalCoins;
                 foreach (var crate in targets)
                 {
                     Warp(crate.position);
                     yield return 3;
                     Expect(Member<bool>(arena, "carrying"), "Carry " + stage);
+                    beforeClear = hero.totalCoins;
                     Warp(Member<Transform>(arena, "sortiePost").position);
                     yield return 3;
                 }
                 if (stage == Stage.Convoy)
-                    Expect(WaveSpawner.ClearedSorties == 2 && hero.totalCoins == 2290, "Convoy reward, fire unlocked");
+                    Expect(WaveSpawner.ClearedSorties == 2 && hero.totalCoins - beforeClear == 150, "Convoy reward, fire unlocked");
             }
             else if (stage == Stage.Beacon || stage == Stage.Embers)
             {
@@ -94,6 +127,8 @@ public static partial class HomesteadChecks
                 var art = fire.GetComponent<SpriteRenderer>();
                 if (stage == Stage.Beacon)
                 {
+                    var run = RunWithMarker(pointer, 30);
+                    while (run.MoveNext()) yield return run.Current;
                     Warp((Vector2)fire.position + new Vector2(.88f, -3.5f));
                     yield return 5;
                     var map = GameObject.Find("Ground").GetComponent<UnityEngine.Tilemaps.Tilemap>();
@@ -136,15 +171,22 @@ public static partial class HomesteadChecks
                 Expect(Member<float>(arena, "signalTime") < 5f, "Enemy contests the fire " + stage);
                 for (int i = 0; i < enemies.Count; i++)
                     enemies[i].transform.position = fire.position + new Vector3(i - 2, 5);
+                int beforeClear = hero.totalCoins;
                 Field(arena, "signalTime", stage == Stage.Beacon ? 24.99f : 14.99f);
                 yield return 5;
                 if (stage == Stage.Beacon)
-                    Expect(WaveSpawner.ClearedSorties == 3 && hero.totalCoins == 2490, "Fire reward, veteran unlocked. Stage=" + WaveSpawner.ClearedSorties + " coins=" + hero.totalCoins);
+                    Expect(WaveSpawner.ClearedSorties == 3 && hero.totalCoins - beforeClear == 200, "Fire reward, veteran unlocked. Stage=" + WaveSpawner.ClearedSorties + " coins=" + hero.totalCoins);
                 else Expect(targets[1].Find("Firelight") != null && targets[1] == Member<Transform>(arena, "sortiePost"),
                     "Fire moved to second beacon");
             }
             if (stage == Stage.Breach)
             {
+                Warp(arena.TutorialExit.position + Vector3.right * 2.2f);
+                yield return 9;
+                var ring = arena.TutorialExit.GetComponent<SpriteRenderer>();
+                Expect(ring.sprite != null && !ring.sprite.name.StartsWith("Camp portal ") &&
+                    arena.TutorialExit.GetComponent<Animator>().enabled, "Native camp return " + ring.sprite.name);
+                Shot("green-return", 1280, 576);
                 Warp(arena.TutorialExit.position);
                 yield return 10;
                 var landing = (Vector2)hero.transform.position;

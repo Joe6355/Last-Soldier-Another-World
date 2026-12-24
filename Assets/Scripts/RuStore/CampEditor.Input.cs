@@ -18,6 +18,7 @@ public sealed partial class RuStoreMenu
         bool Painting => tool == CampKind.Path && moving == null;
         Vector2 previousFocus, previousFrom, previousTo, down, last, viewport;
         float previousGap, nextDraw;
+        Rect headerArea;
         const float MinZoom = 3f;
         float MaxZoom => Mathf.Max(MinZoom, Mathf.Max(ground.bounds.height * .89f, ground.bounds.width * .55f / camera.aspect));
         Camera UiCamera => canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
@@ -28,8 +29,17 @@ public sealed partial class RuStoreMenu
         void Resize()
         {
             if (panel == null || camera == null) { Canvas.preWillRenderCanvases -= Resize; return; }
+            var area = Screen.safeArea;
+            if (Screen.width <= 0 || Screen.height <= 0) return;
+            LayoutBars(new Rect(area.x / Screen.width, area.y / Screen.height,
+                area.width / Screen.width, area.height / Screen.height));
+        }
+
+        void LayoutBars(Rect safeArea)
+        {
             var size = panel.rect.size;
-            if (size == viewport) return;
+            if (size == viewport && headerArea == safeArea) return;
+            headerArea = safeArea;
             if (viewport.x > 0)
             {
                 row.anchoredPosition *= size.x / viewport.x;
@@ -38,7 +48,10 @@ public sealed partial class RuStoreMenu
             viewport = size;
             float wide = Mathf.InverseLerp(1.8f, 2.15f, size.x / Mathf.Max(size.y, 1));
             float top = .90f - wide * .018f, dock = .148f + wide * .023f, bottom = dock + .085f + wide * .019f;
-            Place(header, 0, top, 1, 1);
+            // The camera cutout is at the side in landscape. Only the header
+            // needs the side margins. Both bottom rows use the full canvas.
+            top -= 1 - safeArea.yMax;
+            Place(header, safeArea.xMin, top, safeArea.xMax, safeArea.yMax);
             Place(playArea, 0, bottom, 1, top);
             Place(status, 0, dock, 1, bottom);
             Place(shelf, 0, 0, 1, dock);

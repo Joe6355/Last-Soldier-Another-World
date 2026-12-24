@@ -37,12 +37,6 @@ public sealed partial class CampHomestead
 
     void UpdateHud()
     {
-        if (safe != null)
-        {
-            var r = Screen.safeArea;
-            safe.anchorMin = new Vector2(r.xMin / Screen.width, r.yMin / Screen.height);
-            safe.anchorMax = new Vector2(r.xMax / Screen.width, r.yMax / Screen.height);
-        }
         bool active = CanAct;
         if (hud.gameObject.activeSelf != active) hud.gameObject.SetActive(active);
         if (!active)

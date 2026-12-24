@@ -73,15 +73,15 @@ public class Portal : Sounds
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
     internal bool LocalLink => destinationArena == null && originArena == null;
     internal void DelayReentry() => lastTeleportTime = Time.time;
-    SpriteRenderer returnRing;
+    SpriteRenderer shortcutRing;
+
+    internal void UseCampRing() => shortcutRing = GetComponent<SpriteRenderer>();
 
     private void LateUpdate()
     {
-        if (destinationArena != null || originArena != null && originArena.IsCrimson) return;
-        // The native one-shot Open animation stops on its final frame. Keep the
-        // proximity sounds, but animate the orange, non-combat side continuously.
-        if (returnRing == null && !TryGetComponent(out returnRing)) return;
-        returnRing.sprite = CampArt.Gateway(Time.time);
+        // Only the two movable shortcuts override the scene animator.
+        // Leave the green camp return and both arena entrances untouched.
+        if (shortcutRing != null) shortcutRing.sprite = CampArt.Gateway(Time.time);
     }
 #endif
     private void OnTriggerEnter2D(Collider2D other) => TryTeleport(other);

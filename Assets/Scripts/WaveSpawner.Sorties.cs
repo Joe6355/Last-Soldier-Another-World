@@ -543,7 +543,13 @@ public partial class WaveSpawner
     {
         sortieCamera = Camera.main;
         sortiePointer = new GameObject("SortieDirection", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        var rect = sortiePointer.rectTransform;
+        rect.SetParent(arenaHint.canvas.rootCanvas.transform, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+#else
         sortiePointer.rectTransform.SetParent(arenaHint.transform.parent, false);
+#endif
         sortiePointer.rectTransform.sizeDelta = new Vector2(42, 42);
         sortiePointer.sprite = Resources.Load<Sprite>("Sorties/Pointer");
         sortiePointer.preserveAspect = true; sortiePointer.raycastTarget = false; sortiePointer.enabled = false;

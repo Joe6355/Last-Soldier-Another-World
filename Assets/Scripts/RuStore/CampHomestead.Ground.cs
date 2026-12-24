@@ -234,6 +234,7 @@ public sealed partial class CampHomestead
             break;
         }
         if (shortcuts == null) return;
+        foreach (var gate in shortcuts) gate.UseCampRing();
         // The sound triggers are siblings of the portal objects in SampleScene.
         foreach (var trigger in FindObjectsOfType<PortalAnim>(true))
             for (int i = 0; i < shortcuts.Length; i++)

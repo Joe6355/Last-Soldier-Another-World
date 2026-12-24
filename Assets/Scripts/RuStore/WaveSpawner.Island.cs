@@ -68,7 +68,7 @@ public partial class WaveSpawner
     }
 
     Vector2 previousOrigin;
-    float bearing;
+    float bearing, bearingVelocity;
     bool trackingBearing;
 
     void GuideToObjective(Transform target, bool hunting)
@@ -96,27 +96,30 @@ public partial class WaveSpawner
         }
         // Keep one marker on a fixed radius. Use the world bearing, independent of camera shake.
         float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-        if (!trackingBearing || changed || (hero - previousOrigin).sqrMagnitude > 4f) bearing = angle;
-        else if (Mathf.Abs(Mathf.DeltaAngle(bearing, angle)) > .45f)
-            bearing = Mathf.LerpAngle(bearing, angle, 1 - Mathf.Exp(-18 * Time.unscaledDeltaTime));
+        if (!trackingBearing || changed || (hero - previousOrigin).sqrMagnitude > 4f)
+        {
+            bearing = angle;
+            bearingVelocity = 0;
+        }
+        else
+        {
+            // FixedUpdate may run zero or several times between two frames.
+            // Filter only the bearing, including transitions through +/-180°.
+            bearing = Mathf.SmoothDampAngle(bearing, angle, ref bearingVelocity, .105f,
+                Mathf.Infinity, Time.unscaledDeltaTime);
+        }
         previousOrigin = hero;
         trackingBearing = true;
-        var canvas = sortiePointer.canvas;
+        // Anchor in the root HUD. Camera follow, shake, safe-area offsets and
+        // floating combat panels must not displace the arrow during a run.
         var rect = sortiePointer.rectTransform;
+        float scale = unit / Mathf.Max(.01f, sortiePointer.canvas.rootCanvas.scaleFactor);
         var rotation = Quaternion.Euler(0, 0, bearing);
-        Vector2 origin = camera.WorldToScreenPoint(arenaPlayer.transform.position);
-        // Absorb small camera offsets continuously. Snapping back at the edge
-        // of a dead zone otherwise jumps several pixels as the soldier runs.
-        origin = Vector2.MoveTowards(origin, camera.pixelRect.center, .025f * unit);
-        Vector2 marker = origin + (Vector2)(rotation * Vector3.right) * (.116f * unit);
-        float size = unit * (hunting ? .057f : .069f);
-        marker.x = Mathf.Clamp(marker.x, safe.xMin + size, safe.xMax - size);
-        marker.y = Mathf.Clamp(marker.y, safe.yMin + size, safe.yMax - size);
-        rect.sizeDelta = Vector2.one * (size / Mathf.Max(.01f, canvas.scaleFactor));
+        rect.anchoredPosition = (Vector2)(rotation * Vector3.right) * (.116f * scale);
+        rect.localRotation = rotation;
+        rect.sizeDelta = Vector2.one * (scale * (hunting ? .057f : .069f));
         sortiePointer.color = hunting ? new Color32(255, 153, 114, 255) : Color.white;
-        sortiePointer.enabled = RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)rect.parent,
-            marker, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, out var position);
-        rect.SetPositionAndRotation(position, rotation);
+        sortiePointer.enabled = true;
     }
 }
 #endif
