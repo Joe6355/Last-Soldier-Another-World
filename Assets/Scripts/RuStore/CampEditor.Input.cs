@@ -1,5 +1,6 @@
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,6 +12,8 @@ public sealed partial class RuStoreMenu
         readonly Image[] corners = new Image[8];
         bool multi, pinching, tracking, dragging, previousPoint;
         int finger;
+        List<Vector2> stroke = new List<Vector2>(), previousStroke = new List<Vector2>();
+        bool Painting => tool == CampKind.Path && moving == null;
         Vector2 previousFocus, previousFrom, previousTo, down, last, viewport;
         float previousGap, nextDraw;
         const float MinZoom = 3f;
@@ -149,6 +152,12 @@ public sealed partial class RuStoreMenu
             previousPoint = hasPoint;
             previousFrom = from;
             previousTo = to;
+            if (Painting)
+            {
+                (previousStroke, stroke) = (stroke, previousStroke);
+                stroke.Clear();
+                stroke.Add(World(down));
+            }
             nextDraw = 0;
         }
 
@@ -156,6 +165,7 @@ public sealed partial class RuStoreMenu
         {
             if (!tracking) return;
             tracking = false;
+            if (Painting) (previousStroke, stroke) = (stroke, previousStroke);
             if (!dragging || !tool.HasValue) return;
             hasPoint = previousPoint;
             from = previousFrom;
@@ -168,6 +178,13 @@ public sealed partial class RuStoreMenu
             if (!tracking) return;
             if (!OnField(screen)) { StopDrag(); return; }
             if (!dragging && Vector2.Distance(screen, down) > Mathf.Max(7, Screen.height * .012f)) dragging = true;
+            if (Painting && dragging)
+            {
+                Vector2 next = World(screen);
+                // Sample input before throttling preview redraws.
+                if (stroke.Count == 0 || (next - stroke[stroke.Count - 1]).sqrMagnitude >= .0225f || released)
+                    stroke.Add(next);
+            }
             if (released) tracking = false;
             if (!tool.HasValue && dragging) Pan(World(last) - World(screen));
             else if (released || dragging && screen != last && Time.unscaledTime >= nextDraw)
@@ -230,7 +247,8 @@ public sealed partial class RuStoreMenu
                 float distance = delta.sqrMagnitude;
                 // The gate is selectable over its path, but a tap beside the rail
                 // still reaches the underlying tile.
-                if (p.kind == CampKind.Gate && Mathf.Abs((p.turn & 1) == 0 ? delta.y : delta.x) < .18f) distance = -.01f;
+                if (p.kind == CampKind.Path) distance += 1f;
+                if (CampLayout.Rail(p.kind) && Mathf.Abs((p.turn & 1) == 0 ? delta.y : delta.x) < .18f) distance = -.01f;
                 if (distance >= best) continue;
                 best = distance;
                 nearest = p;
@@ -261,6 +279,13 @@ public sealed partial class RuStoreMenu
             Move((fromPixels + toPixels) * .5f, false);
             Move(toPixels, true);
         }
+        public void QaStroke(params Vector2[] points)
+        {
+            Begin(camera.WorldToScreenPoint(points[0]), 0);
+            for (int i = 1; i < points.Length; i++)
+                Move(camera.WorldToScreenPoint(points[i]), i == points.Length - 1);
+        }
+
         public void QaAction(string action)
         {
             foreach (var key in panel.GetComponentsInChildren<UnityEngine.UI.Button>())

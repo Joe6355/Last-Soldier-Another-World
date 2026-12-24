@@ -132,8 +132,8 @@ public static class CampLayoutChecks
             "replace a single section with gate, cancel pending extra rail");
         Check(draft.Preview(CampKind.Path, point, point) && draft.Apply(),
             "path can meet the gate beside a perpendicular return rail");
-        Check(!draft.Preview(CampKind.Path, point - Vector2.right, point - Vector2.right),
-            "road still cannot cross a solid section");
+        Check(draft.Preview(CampKind.Path, point - Vector2.right, point - Vector2.right),
+            "trail may run under a solid section");
         draft.Undo();
         point = new Vector2(1.04f, -.52f);
         Check(draft.Preview(CampKind.Fence, point, point, 1) && draft.preview[0].pos == new Vector2(1, -.5f),
@@ -180,8 +180,8 @@ public static class CampLayoutChecks
             Check(draft.Preview(CampKind.Path, gate, road) && draft.preview.Count == 2 && draft.Apply(),
                 "same join from gate to road");
             Check(draft.Plan.Count(CampKind.Path) == 3 && draft.Cost == 0, "two added tiles, no extra cost");
-            Check(!draft.Preview(CampKind.Path, road + Vector2.up, gate + Vector2.up),
-                "adjoining fence still rejects road");
+            Check(draft.Preview(CampKind.Path, road + Vector2.up, gate + Vector2.up),
+                "adjoining fence keeps its collider above the trail");
         }
     }
 

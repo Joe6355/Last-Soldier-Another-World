@@ -27,7 +27,7 @@ public static class CabbageMarketChecks
     static CabbageMarket Open()
     {
         var m = Load("{}");
-        Check(m.Advance(Start, TimeZoneInfo.Utc) && m.Seeds == 3 && m.Fresh == 0 && m.BuyRemaining == 3 &&
+        Check(m.Advance(Start, TimeZoneInfo.Utc) && m.Seeds == 3 && m.Fresh == 0 && m.BuyRemaining == 12 &&
             m.DashLevel == 0 && m.InstinctLevel == 0 && m.History.Count == 0, "old save defaults");
         return m;
     }
@@ -76,24 +76,24 @@ public static class CabbageMarketChecks
         Reject(m, Deal.Sell, 3);
         Reject(m, Deal.Buy, -1);
         Reject(m, Deal.Buy, 0);
-        Reject(m, Deal.Buy, 4);
+        Reject(m, Deal.Buy, 13);
         Reject(m, Deal.Buy, 1, m.BuyPrice - 1);
         Reject(m, Deal.Seeds, int.MaxValue, int.MaxValue);
         Reject(m, (Deal)999, 1);
         Check(Trade(m, Deal.Sell, 1) == m.SellPrice && m.Fresh == 1, "partial sale");
         long offer = m.Revision;
         Check(!m.Advance(m.Now + 123, TimeZoneInfo.Utc) && m.Revision == offer, "valid offer expired on ordinary tick");
-        Check(Trade(m, Deal.Buy, 2, 2 * m.BuyPrice) == -2 * m.BuyPrice && m.BuyRemaining == 1, "exact wallet purchase");
+        Check(Trade(m, Deal.Buy, 2, 2 * m.BuyPrice) == -2 * m.BuyPrice && m.BuyRemaining == 10, "exact wallet purchase");
         Reject(m, Deal.Buy, 1, revision: offer);
-        Reject(m, Deal.Buy, 2);
+        Reject(m, Deal.Buy, 11);
         Check(m.Batches.Count == 2 && m.Batches[0].ExpiresUtc == firstExpiry, "batch age refreshed");
         long secondExpiry = m.Now + 3 * Day;
         m = Reload(m);
-        Check(Trade(m, Deal.Seeds, 5) == -300 && m.Seeds == 5 && m.BuyRemaining == 1, "seed limit or price");
+        Check(Trade(m, Deal.Seeds, 5) == -1300 && m.Seeds == 5 && m.BuyRemaining == 10, "seed limit or price");
         offer = m.Revision;
         m.Advance(m.ResetUtc, TimeZoneInfo.Utc);
         Reject(m, Deal.Sell, 2, revision: offer);
-        Check(m.BuyRemaining == 3 && m.History.Count == 2 && m.History[1].Bought == 2 &&
+        Check(m.BuyRemaining == 12 && m.History.Count == 2 && m.History[1].Bought == 2 &&
             m.History[1].Sold == 1, "daily counters / trade history");
         Check(Trade(m, Deal.Sell, 2) == 2 * m.SellPrice && m.Fresh == 1 && m.Batches.Count == 1 &&
             m.Batches[0].ExpiresUtc == secondExpiry, "oldest stock first");
@@ -134,6 +134,8 @@ public static class CabbageMarketChecks
         Reject(m, Deal.Dash, 2);
         Trade(m, Deal.Buy, 2);
         m.Advance(m.Now + Day, TimeZoneInfo.Utc);
+        Trade(m, Deal.Buy, 9);
+        Reject(m, Deal.Instinct, 1);
         Trade(m, Deal.Buy, 3);
         int price = m.SellPrice;
         Check(Trade(m, Deal.Instinct, 1) == 0 && m.Fresh == 2 && m.InstinctLevel == 1 &&
@@ -145,7 +147,8 @@ public static class CabbageMarketChecks
             for (int i = 0; i < 2; i++)
             {
                 m.Advance(m.Now + Day, TimeZoneInfo.Utc);
-                Trade(m, Deal.Buy, 3);
+                Trade(m, Deal.Buy, skill == Deal.Dash ? 3 : 12);
+                if (i == 0) Reject(m, skill, 2);
             }
             offer = m.Revision;
             Check(Trade(m, skill, 2) == 0 && m.Fresh == 0, "second dinner");
@@ -204,15 +207,26 @@ public static class CabbageMarketChecks
     static void Hints()
     {
         var m = Open();
-        string basic = m.Hint;
-        string unclear = null;
+        m.DailyLimit = 3;
+        m.Today.Bought = 2;
+        m.Today.BuyPrice -= 200;
+        m.Today.SellPrice -= 200;
+        var legacy = Load(Save(m));
+        Check(legacy.Advance(m.Now, TimeZoneInfo.Utc) && legacy.BuyRemaining == 10 &&
+            legacy.BuyPrice == m.BuyPrice + 200 && Reload(legacy).BuyRemaining == 10, "pre-33 quote and quota migrate once");
+        m = legacy;
+        var ambient = new System.Collections.Generic.HashSet<string>();
         bool fall = false, rise = false;
         for (int i = 0; i < 28; i++)
         {
             m.Advance(Start + i * Day, TimeZoneInfo.Utc);
             int bid = m.SellPrice, ask = m.BuyPrice;
             m.InstinctLevel = 0;
+            string basic = m.Hint;
+            int signal = m.Signal;
+            m.Signal = signal < 0 ? 1 : -1;
             Check(m.Hint == basic, "basic quote reveals tomorrow");
+            m.Signal = signal;
             m.InstinctLevel = 1;
             string warning = m.Hint;
             m.InstinctLevel = 2;
@@ -220,17 +234,17 @@ public static class CabbageMarketChecks
             Check(!Array.Exists(m.Hint.ToCharArray(), char.IsDigit), "numeric prediction");
             if (m.Signal < 0)
             {
-                Check(warning != basic && warning == m.Hint && warning != unclear, "missing warning");
+                Check(warning != basic && warning == m.Hint && !ambient.Contains(warning), "missing warning");
                 fall = true;
             }
             else
             {
-                if (unclear == null) unclear = warning;
-                Check(warning == unclear && (m.Hint != unclear) == (m.Signal > 0), "second level rise signal");
+                ambient.Add(warning);
+                Check(!warning.Contains("завтра") && (m.Hint != warning) == (m.Signal > 0), "second level rise signal");
                 if (m.Signal > 0) rise = true;
             }
         }
-        Check(rise && fall && unclear != null, "missing market scenarios");
+        Check(rise && fall && ambient.Count > 1, "missing market scenarios");
     }
 
     static string Simulate()
@@ -241,11 +255,11 @@ public static class CabbageMarketChecks
         m.InstinctLevel = 2;
         long[] soil = new long[3];
         int wallet = 10000, crop = 0, trading = 0, wins = 0, losses = 0, weakRises = 0;
-        int low = 150, high = 50, losingHarvests = 0;
+        int low = 350, high = 250, losingHarvests = 0;
         for (int i = 1; i <= days; i++)
         {
             int bid = m.SellPrice, ask = m.BuyPrice, signal = m.Signal;
-            Check(ask > bid && bid >= 50 && bid <= 150, "price bounds or same-day arbitrage");
+            Check(ask == bid + 25 && bid >= 250 && bid <= 350, "price bounds or same-day arbitrage");
             int purchase = Trade(m, Deal.Buy, 1, wallet);
             wallet += purchase;
             if (i > 1) wallet += Trade(m, Deal.Seeds, 3, wallet);

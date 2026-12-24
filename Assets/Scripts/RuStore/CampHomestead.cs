@@ -15,7 +15,6 @@ public sealed partial class CampHomestead : MonoBehaviour
         public CampLayout layout;
         public CabbageMarket market;
         public bool shownSeeds;
-        public float dashWait;
 #if LAST_SOLDIER_RUSTORE_QA
         public long qaOffset;
         public int qaLight; // Zero follows the running clock. Other values are minutes + 1.
@@ -135,7 +134,6 @@ public sealed partial class CampHomestead : MonoBehaviour
             else LeaveCamp();
         }
         if (Time.unscaledTime >= nextSecond) ReadClock(false);
-        UpdateDash();
         if (AtHome)
         {
             editor?.Tick();
@@ -239,7 +237,6 @@ public sealed partial class CampHomestead : MonoBehaviour
     {
         if (Current != this) return;
         if (HasDialog) RuStoreMenu.Close();
-        Canvas.preWillRenderCanvases -= PositionSkill;
         Current = null;
         if (world != null)
         {
@@ -249,7 +246,6 @@ public sealed partial class CampHomestead : MonoBehaviour
         if (sea != null) Destroy(sea.gameObject);
         DisposeAmbience();
         if (hud != null) Destroy(hud.gameObject);
-        if (skillButton != null) Destroy(skillButton.gameObject);
     }
 }
 #endif

@@ -77,6 +77,7 @@ public static partial class HomesteadChecks
             case "playback": steps = MoviePlayback(); break;
             case "arena": steps = NoTrading(); break;
             case "traversal": steps = FieldTrip(); break;
+            case "brush": steps = Brush(); break;
             case "fields": steps = FieldEditor(); break;
             case "ambience": steps = EnvironmentCheck(); break;
             case "week": case "again": steps = Reopen(); break;

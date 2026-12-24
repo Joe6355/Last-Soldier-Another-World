@@ -25,7 +25,6 @@ public class MobileControls : MonoBehaviour
     [SerializeField] private Button dashButton, healButton, modeButton, interactButton, pauseButton, utilityButton;
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
     internal RectTransform CampHudParent => gameplayControls.GetComponent<RectTransform>();
-    internal RectTransform DashAnchor => dashButton.GetComponent<RectTransform>();
     private string campAction;
 #endif
     [SerializeField] private GameObject utilitiesPanel;

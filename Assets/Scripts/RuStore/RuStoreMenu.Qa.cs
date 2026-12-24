@@ -241,7 +241,7 @@ public sealed partial class RuStoreMenu
             bool dash = row == 0;
             float y = row == 0 ? .307f : .159f;
             var name = Text(Node(supply, "QaName" + row, .055f, y, .426f, y + .116f),
-                "Skill", dash ? "Последний рывок" : "Чутьё на торг", 29);
+                "Skill", dash ? "Лёгкий шаг" : "Чутьё на торг", 29);
             name.alignment = TextAlignmentOptions.MidlineLeft;
             for (int i = 0; i < 3; i++)
             {

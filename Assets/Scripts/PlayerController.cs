@@ -70,7 +70,12 @@ public class PlayerController : Sounds
 
     public CrossbowController crossbowController;
     [SerializeField] private MobileControls mobileControls;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    private float CurrentDashCost => CampHomestead.Current != null ? CampHomestead.Current.DashCost(dashCost) : dashCost;
+    public bool CanDash => stamina >= CurrentDashCost;
+#else
     public bool CanDash => stamina >= dashCost;
+#endif
 
     [Header("Зеркало (телепорт)")]
     [SerializeField] private Transform mirrorHome;
@@ -380,9 +385,6 @@ public class PlayerController : Sounds
     // ===========================
     private void Movement()
     {
-#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-        if (CampHomestead.Current != null && CampHomestead.Current.StepDash(rb)) return;
-#endif
         if (!TipsManager.Allows(TipsManager.GuideAction.Move))
         {
             if (anim != null) anim.SetBool("IsMoving", false);
@@ -701,9 +703,6 @@ public class PlayerController : Sounds
 
     public bool TryDash()
     {
-#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-        if (CampHomestead.Current != null && CampHomestead.Current.IsDashing) return false;
-#endif
         if (!TipsManager.Allows(TipsManager.GuideAction.Dash)) return false;
         if (!GameProgress.IsReady || YG.YG2.isPauseGame || Time.timeScale <= 0f || IsAwaitingRevive || hp <= 0f || !CanDash) return false;
         Vector2 dashDirection = mobileControls != null && mobileControls.UseTouch
@@ -711,14 +710,18 @@ public class PlayerController : Sounds
             : ((Vector2)cam.ScreenToWorldPoint(Input.mousePosition) - rb.position).normalized;
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
         var camp = CampHomestead.Current;
-        if (camp != null && camp.AtHome)
-            rb.position += dashDirection * camp.LimitCampDash(rb.position, dashDirection, dashDistance);
+        if (camp != null)
+            rb.position += dashDirection * camp.DashTravel(rb.position, dashDirection, dashDistance);
         else
 #endif
             rb.position += dashDirection * dashDistance;
 
         // Тратим стамину
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        stamina -= CurrentDashCost;
+#else
         stamina -= dashCost;
+#endif
         if (stamina < 0f) stamina = 0f;
         PlaySound(sounds[3], volume: 1, destroyed: true);
         if (staminaBar != null) staminaBar.fillAmount = stamina / maxStamina;

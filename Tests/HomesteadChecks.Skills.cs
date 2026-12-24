@@ -20,7 +20,7 @@ public static partial class HomesteadChecks
         Tap("MarketBuyAll");
         Tap("MarketBuy");
         ConfirmTwice();
-        Expect(limit == 3 && market.Fresh == stock + limit && home.Balance == balance - market.BuyPrice * limit &&
+        Expect(limit == 12 && market.Fresh == stock + limit && home.Balance == balance - market.BuyPrice * limit &&
             market.BuyRemaining == 0, "Today's stock purchased only once");
     }
 
@@ -51,7 +51,7 @@ public static partial class HomesteadChecks
         Tap("MarketDash");
         Expect(Key("MarketConfirm") == null && market.DashLevel == 0, "No heads, no level");
         Tap("MarketClose");
-        hero.AddCoin(money + 3500); // spendable test fixture only
+        hero.AddCoin(money + 25000); // spendable test fixture only
         At(noon.AddDays(1));
         Warp(plot + Vector2.up * 1.1f);
         yield return 8;
@@ -77,7 +77,7 @@ public static partial class HomesteadChecks
         home.SendMessage("OnApplicationPause", false);
         Tap("MarketClose");
         yield return 6;
-        Expect(Key("LastDash") != null && market.DashLevel == 1, "Skill button enabled after learning and app resume");
+        Expect(Key("LastDash") == null && home.DashCost(25) == 20 && market.DashLevel == 1, "Single dash after training and resume");
         Shot("dash-level-one");
         Talk("Биржа");
         BuyDaily();
@@ -101,23 +101,33 @@ public static partial class HomesteadChecks
         yield return 3;
         Talk("Биржа");
         Expect(market.Hint == tip && market.SellPrice == quote && market.BuyRemaining == 0, "Same hint and quota after reopening");
-        for (int i = 2; i <= 5; i++)
+        At(noon.AddDays(2));
+        Tap("MarketTabTrade");
+        for (int i = 1; i < 6; i++) Tap("MarketBuyPlus");
+        Tap("MarketBuy");
+        ConfirmTwice();
+        Tap("MarketTabDinner");
+        Tap("MarketDash");
+        yield return 3;
+        Shot("dash-second", 854, 393);
+        ConfirmTwice();
+        Expect(market.Fresh == 0 && market.DashLevel == 2, "Six heads upgrade the original dash");
+        for (int i = 4; i <= 5; i++)
         {
             At(noon.AddDays(i));
             BuyDaily();
             Tap("MarketTabDinner");
-            string key = i < 4 ? "MarketDash" : "MarketInstinct";
-            Tap(key);
-            if (i % 2 == 0)
+            Tap("MarketInstinct");
+            if (i == 4)
             {
-                Expect(Key("MarketConfirm") == null && market.Fresh == 3, "Six heads required for second level");
+                Expect(Key("MarketConfirm") == null && market.Fresh == 12, "One daily load cannot pay for rank two");
                 continue;
             }
             yield return 3;
-            Shot(i == 3 ? "dash-second" : "instinct-second", 854, 393);
+            Shot("instinct-second", 854, 393);
             ConfirmTwice();
-            Expect(market.Fresh == 0 && market.Batches.Count == 0 && market.DashLevel == 2 && market.InstinctLevel == (i == 3 ? 1 : 2),
-                "Second level consumes two batches once on day " + i);
+            Expect(market.Fresh == 0 && market.Batches.Count == 0 && market.DashLevel == 2 && market.InstinctLevel == 2,
+                "Second level consumes 24 heads from two batches once");
         }
         yield return 3;
         Shot("dinner-complete", 854, 393);
@@ -132,7 +142,7 @@ public static partial class HomesteadChecks
         int cash = home.Balance;
         now = noon.AddDays(7);
         Tap("MarketConfirm"); // time passes between the last Refresh and Confirm
-        Expect(home.Balance == cash && market.BuyRemaining == 3 && market.Fresh == 0 &&
+        Expect(home.Balance == cash && market.BuyRemaining == 12 && market.Fresh == 0 &&
             Key("MarketConfirm") == null, "Confirm rechecks date even before the UI tick");
         Tap("MarketBuy");
         ConfirmTwice();
@@ -162,7 +172,7 @@ public static partial class HomesteadChecks
         string layout = File.ReadAllText(Path.Combine(path, "week-layout.json"));
         Expect(home.Balance.ToString() == File.ReadAllText(Path.Combine(path, "week-wallet.txt")) &&
             JsonUtility.ToJson(home.Layout) == layout, "Restored wallet, lamp, hen and planted timestamps from prior Unity process");
-        Expect(market.DashLevel == 2 && market.InstinctLevel == 2 && Key("LastDash") != null,
+        Expect(market.DashLevel == 2 && market.InstinctLevel == 2 && Key("LastDash") == null && home.DashCost(25) == 20,
             "Both level twos permanent after cold restart");
         Expect(market.Fresh == 0 && market.History.Count == 7 &&
             home.Layout.pieces.Single(p => p.kind == CampKind.Bed).planted.All(stamp => market.Stage(stamp) == 3),

@@ -114,6 +114,7 @@ public static partial class HomesteadChecks
             "Manual off survives a change of weather and night");
         Warp(door + Vector2.down);
         yield return 8;
+        hero.AddCoin(5000);
         Talk("Биржа");
         BuyDaily();
         long expires = market.Batches.Single().ExpiresUtc;
@@ -121,7 +122,7 @@ public static partial class HomesteadChecks
         Tap("MarketTabDinner");
         Tap("MarketDash");
         var stale = Key("MarketConfirm");
-        Expect(stale != null && market.Fresh == 3, "Valid dinner at 71:59:59");
+        Expect(stale != null && market.Fresh == 12, "Valid dinner at 71:59:59");
         int money = home.Balance;
         At(now.AddSeconds(1));
         stale.onClick.Invoke();

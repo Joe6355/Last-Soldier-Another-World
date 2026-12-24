@@ -116,7 +116,7 @@ public sealed partial class CampHomestead
                 prop.solid.enabled = true;
                 prop.solid.size = CampLayout.Size(p.kind, p.turn);
                 prop.solid.offset = Vector2.down * CampArt.Rise(p.kind);
-                if (p.kind == CampKind.Apple || p.kind == CampKind.Lamp)
+                if (p.kind == CampKind.Apple || p.kind == CampKind.Lamp || (int)p.kind >= (int)CampKind.Barrel)
                 {
                     // Avoid the visible sprite as well as its much smaller physical base.
                     var cover = prop.art.bounds;
@@ -131,7 +131,7 @@ public sealed partial class CampHomestead
                 for (int j = 0; j < prop.sprouts.Length; j++)
                     prop.sprouts[j] = SpriteAt("Cabbage", null, Vector2.zero, -.06f, prop.art.transform);
             }
-            if (p.kind == CampKind.Lamp && prop.glow == null)
+            if (CampLayout.LightSource(p.kind) && prop.glow == null)
                 prop.glow = Glow(prop.art.transform, new Vector2(0, .14f), 3.25f);
             if (p.kind == CampKind.Chicken && !ghost && editor == null)
             {

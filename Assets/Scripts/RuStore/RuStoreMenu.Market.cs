@@ -138,7 +138,7 @@ public sealed partial class RuStoreMenu
         }
 
         int Spend => offer == Deal.Sell ? amount :
-            offer == Deal.Dash || offer == Deal.Instinct ? CabbageMarket.SkillCost(amount) : 0;
+            offer == Deal.Dash || offer == Deal.Instinct ? CabbageMarket.SkillCost(offer.Value, amount) : 0;
 
         void Message(string value = null)
         {
@@ -148,10 +148,7 @@ public sealed partial class RuStoreMenu
             hint.color = value == null ? Paper : Brass;
             if (value != null) hint.text = value;
             else if (Spend > 0) hint.text = L("Сначала возьму кочаны с ближайшим сроком годности.", "I'll take the heads that expire first.");
-            else hint.text = L(Market.Hint, Market.InstinctLevel == 0 ? "Let's trade today. Tomorrow? Who knows…"
-                : Market.Signal < 0 ? "Cabbage might fetch less tomorrow."
-                : Market.InstinctLevel == 2 && Market.Signal > 0 ? "Demand seems to be rising. Maybe wait a day?"
-                : "No clear signs for tomorrow.");
+            else hint.text = Market.TradeTalk(GameLocalization.Language == "en");
         }
 
         string NewPrices(bool expired) => (expired ? L("Часть капусты испортилась. ", "Some cabbage spoiled. ") : "") +
@@ -239,13 +236,15 @@ public sealed partial class RuStoreMenu
             TapButton minus = null, plus = null, all = null;
             minus = Tap(row, id + "Minus", "−", .045f, .286f, .215f, .492f, () => Select(quantities[i] - 1));
             plus = Tap(row, id + "Plus", "+", .436f, .286f, .606f, .492f, () => Select(quantities[i] + 1));
-            all = Tap(row, id + "All", L("Все", "All"), .63f, .286f, .955f, .492f, () => Select(limit));
+            int max = action == Deal.Buy ? Math.Min(limit, wallet / price) : limit;
+            all = Tap(row, id + "All", action == Deal.Buy ? L("Макс.", "Max") : L("Все", "All"),
+                .63f, .286f, .955f, .492f, () => Select(max));
             void Select(int requested)
             {
-                int n = quantities[i] = Mathf.Clamp(requested, 1, Math.Max(1, limit));
+                int n = quantities[i] = Mathf.Clamp(requested, 1, Math.Max(1, max));
                 count.text = limit == 0 && action != Deal.Seeds ? "0" : n.ToString();
                 minus.interactable = n > 1;
-                plus.interactable = all.interactable = n < limit;
+                plus.interactable = all.interactable = n < max;
                 caption.text = (action == Deal.Sell ? L("Продать за ", "Sell for ") : L("Купить за ", "Buy for ")) +
                     Coins((long)n * price, accusative: true);
                 if (limit == 0 && action != Deal.Seeds)
@@ -258,21 +257,19 @@ public sealed partial class RuStoreMenu
         }
 
         static string SkillName(Deal action) => action == Deal.Dash ?
-            L("Последний рывок", "Last dash") : L("Чутьё на торг", "Market instinct");
+            L("Лёгкий шаг", "Light step") : L("Чутьё на торг", "Market instinct");
 
         static string Effect(Deal action, int level)
         {
             if (action == Deal.Dash)
                 return level == 1
-                    ? L("Рывок на 2 м по ходу движения или взгляда. Перезарядка 8 с. Без неуязвимости.",
-                        "Dash 2 m in your movement or facing direction. 8 s cooldown. No invulnerability.")
-                    : L("Во время рывка герой подбирает бонусы, которых коснулся по пути.",
-                        "Pick up bonuses you touch during a dash.");
+                    ? L("Обычный рывок тратит на 20% меньше выносливости.", "Your regular dash uses 20% less stamina.")
+                    : L("Рывок подбирает монеты и стрелы по пути. Расход выносливости снижен на 20%.",
+                        "Your dash collects coins and arrows along the way and uses 20% less stamina.");
             return level == 1
-                ? L("Торговец предупредит, если завтра капуста может сильно подешеветь.",
-                    "The trader warns you if prices may fall sharply tomorrow.")
-                : L("Торговец намекнёт на возможный рост или скажет, что ясных примет нет.",
-                    "The trader will hint at a possible rise or tell you when there's no clear sign.");
+                ? L("Торговец расскажет о новых поставках. Прислушайся к его историям.",
+                    "Listen for stories about new shipments.")
+                : L("В разговорах появятся и слухи о покупателях.", "The trader also shares rumours about buyers.");
         }
 
         void Training(RectTransform parent, Deal action, int level, Sprite sprite, float x)
@@ -286,13 +283,16 @@ public sealed partial class RuStoreMenu
             int target = Math.Min(2, level + 1);
             Label(card, id + "Effect", Effect(action, target), .043f, .292f, .957f, .61f, 24, TextAlignmentOptions.MidlineLeft);
             string caption = level == 2 ? L("Навык изучен", "Fully trained") :
-                L("Уровень ", "Level ") + target + " · " + DinnerCost(target);
+                L("Уровень ", "Level ") + target + " · " + DinnerCost(action, target);
             var learn = Tap(card, id, caption, .041f, .053f, .959f, .257f, () => Preview(action, target));
             learn.interactable = level < 2;
         }
 
-        static string DinnerCost(int level) => CabbageMarket.SkillCost(level) +
-            L(level == 1 ? " кочана" : " кочанов", " heads");
+        static string DinnerCost(Deal action, int level)
+        {
+            int n = CabbageMarket.SkillCost(action, level);
+            return n + L(n == 3 || n == 24 ? " кочана" : " кочанов", " heads");
+        }
 
         int UnitPrice(Deal action) => action == Deal.Sell ? Market.SellPrice :
             action == Deal.Buy ? Market.BuyPrice : CabbageMarket.SeedPrice;
@@ -301,9 +301,9 @@ public sealed partial class RuStoreMenu
         {
             if (Stale) { Refresh(true); return; }
             bool skill = action == Deal.Dash || action == Deal.Instinct;
-            if (skill && stock < CabbageMarket.SkillCost(quantity))
+            if (skill && stock < CabbageMarket.SkillCost(action, quantity))
             {
-                Message(L("На ужин нужно ", "Dinner needs ") + DinnerCost(quantity) + L(". Свежих  ", ". Fresh  ") + stock);
+                Message(L("На ужин нужно ", "Dinner needs ") + DinnerCost(action, quantity) + L(". Свежих  ", ". Fresh  ") + stock);
                 return;
             }
             if (!skill)
@@ -332,7 +332,7 @@ public sealed partial class RuStoreMenu
                 art = action == Deal.Dash ? CampArt.Dash : CampArt.Trader(0);
                 title = SkillName(action) + L(" · Уровень ", " · Level ") + amount;
                 details = Effect(action, amount);
-                total = L("На ужин  ", "For dinner  ") + DinnerCost(amount) + L(" · Свежих  ", " · Fresh  ") + stock + " → " + (stock - Spend);
+                total = L("На ужин  ", "For dinner  ") + DinnerCost(action, amount) + L(" · Свежих  ", " · Fresh  ") + stock + " → " + (stock - Spend);
                 caption = L("Изучить навык", "Train skill");
             }
             else
@@ -398,7 +398,7 @@ public sealed partial class RuStoreMenu
                     "Your bag is empty. Cabbage keeps for 72 h after harvest or purchase."),
                     .133f, .482f, .975f, .91f, 24, TextAlignmentOptions.MidlineLeft);
                 Label(strip, "MarketGoal", L("Фонарь стоит ", "A lantern costs ") +
-                    Coins(CampLayout.Price(CampKind.Lamp)) + L(". Первый уровень навыка — ", ". First skill level — ") + DinnerCost(1) + ".",
+                    Coins(CampLayout.Price(CampKind.Lamp)) + L(". Лёгкий шаг — ", ". Light step — ") + DinnerCost(Deal.Dash, 1) + ".",
                     .133f, .079f, .975f, .48f, 22, TextAlignmentOptions.MidlineLeft).color = Muted;
                 return;
             }

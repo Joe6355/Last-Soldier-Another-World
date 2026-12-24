@@ -6,9 +6,10 @@ using System.Collections.Generic;
 [Serializable]
 public sealed class CabbageMarket
 {
-    public const int Slots = 3, SeedPrice = 60;
+    const int PriceShift = 200;
+    public const int Slots = 3, SeedPrice = 60 + PriceShift;
     public const long GrowSeconds = 24 * 60 * 60, LifeSeconds = 3 * GrowSeconds;
-    const int Spread = 25, DefaultDailyLimit = 3;
+    const int Spread = 25, DefaultDailyLimit = 12;
 
     public enum Action { Sell, Buy, Seeds, Dash, Instinct }
 
@@ -48,15 +49,26 @@ public sealed class CabbageMarket
         }
     }
 
-    public string Hint
+    public string Hint => TradeTalk(false);
+
+    public string TradeTalk(bool english)
     {
-        get
+        if (InstinctLevel == 0) return (Day % 3) switch
         {
-            if (InstinctLevel == 0) return "Сегодня торгуем. А завтра — кто знает…";
-            if (Signal < 0) return "Похоже, завтра за капусту дадут меньше.";
-            if (InstinctLevel == 2 && Signal > 0) return "Может, подождём до завтра? Спрос вроде растёт.";
-            return "На завтра ясных примет нет.";
-        }
+            0 => english ? "I keep the crispest ones under the counter." : "Самые хрустящие я под прилавком держу.",
+            1 => english ? "A hare was here before you. Paid in clover." : "Заходил тут заяц. Расплатился клевером.",
+            _ => english ? "The cook still owes me a bowl of soup." : "Кашевар мне ещё с прошлой зимы тарелку щей должен."
+        };
+        // The same story all day, including after a reload. Never disclose a quote or a trade instruction.
+        bool alternate = (Day & 1) == 0;
+        if (Signal < 0)
+            return english ? (alternate ? "Three more carts crossed the bridge at dawn." : "My cellar's full. I'll need another key.")
+                : (alternate ? "На рассвете по мосту ещё три телеги прошли." : "В погребе тесно. Придётся соседский открывать.");
+        if (InstinctLevel >= 2 && Signal > 0)
+            return english ? (alternate ? "The quartermaster took measurements for a bigger pot." : "The miller came by twice with an empty basket.")
+                : (alternate ? "Кашевар заказал котёл побольше." : "Мельник уже дважды с пустой корзиной приходил.");
+        return english ? (alternate ? "I spent the morning fixing my scales." : "The baker still owes me a loaf.")
+            : (alternate ? "Всё утро с весами провозился." : "Пекарь мне до сих пор каравай должен.");
     }
 
     // Call on entering/resuming the base, while its UI is open, and before confirming.
@@ -73,6 +85,8 @@ public sealed class CabbageMarket
         }
 
         bool changed = false;
+        // Update an open pre-33 market once, retaining today's purchases and the actual history.
+        if (DailyLimit == 3) { DailyLimit = DefaultDailyLimit; changed = true; }
         if (Day == 0 || Now >= ResetUtc)
         {
             DateTimeOffset local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(Now), marketZone);
@@ -85,6 +99,12 @@ public sealed class CabbageMarket
             }
         }
 
+        if (Day != 0 && Today.BuyPrice <= 175 && Today.BuyPrice > 0)
+        {
+            Today.BuyPrice += PriceShift;
+            Today.SellPrice += PriceShift;
+            changed = true;
+        }
         while (Batches.Count > 0 && Batches[0].ExpiresUtc <= Now)
         {
             SpoiledPending += Batches[0].Count;
@@ -170,6 +190,8 @@ public sealed class CabbageMarket
         price = Math.Max(50, Math.Min(150, price));
         // Alternating rounding avoids identical quotes on successive days, even at the bounds.
         if ((price & 1) != (day & 1)) price += price == 150 ? -1 : 1;
+        // Move both quotes and the seed cost together to keep farm margins and resale risk.
+        price += PriceShift;
         return new Quote { Day = DateKey(date), SellPrice = price, BuyPrice = price + Spread };
     }
 
@@ -240,7 +262,11 @@ public sealed class CabbageMarket
         }
     }
 
-    public static int SkillCost(int level) => level == 1 ? 3 : level == 2 ? 6 : 0;
+    public static int SkillCost(Action skill, int level)
+    {
+        if (level != 1 && level != 2) return 0;
+        return skill == Action.Instinct ? 12 * level : skill == Action.Dash ? 3 * level : 0;
+    }
 
 #if LAST_SOLDIER_RUSTORE_QA
     internal bool QaSupply(int amount, bool seeds)
@@ -302,7 +328,7 @@ public sealed class CabbageMarket
             case Action.Dash:
             case Action.Instinct:
                 int level = action == Action.Dash ? DashLevel : InstinctLevel;
-                int required = SkillCost(amount);
+                int required = SkillCost(action, amount);
                 if (amount != level + 1 || required == 0) return "Можно выбрать только следующий уровень.";
                 if (Fresh < required) return "Не хватает свежей капусты для ужина.";
                 Consume(required);

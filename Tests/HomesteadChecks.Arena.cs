@@ -54,7 +54,7 @@ public static partial class HomesteadChecks
                 if (arena.CurrentWaveNumber != wave)
                 {
                     Expect(arena.CurrentWaveNumber == wave + 1 && Key("Arrange") == null && Key("LastDash") == null &&
-                        !home.HasDialog && !home.IsDashing && market.DashLevel + market.InstinctLevel == 0,
+                        !home.HasDialog && market.DashLevel + market.InstinctLevel == 0,
                         "Entered wave " + arena.CurrentWaveNumber + " HP " + hero.hp + " potions " +
                         hero.PotionCount + " elapsed " + (Time.time - began));
                     wave = arena.CurrentWaveNumber;

@@ -13,7 +13,8 @@ public sealed partial class RuStoreMenu
     {
         readonly string[] titles = { L("Грядка", "Bed"), L("Тропинка", "Path"), L("Забор", "Fence"), L("Калитка", "Gate"),
             L("Скамья", "Bench"), L("Фонарь", "Lamp"), L("Яблоня", "Apple tree"), L("Курица", "Chicken"),
-            L("Цветы", "Flowers") };
+            L("Цветы", "Flowers"), L("Бочка", "Barrel"), L("Дрова", "Logs"), L("Кашпо", "Planter"),
+            L("Указатель", "Signpost"), L("Ель", "Pine"), L("Костёр", "Fire pit"), L("Знамя", "Banner") };
         readonly string[] modes = { L("Авто вечером", "Auto at dusk"), L("Свет всегда", "Always on"), L("Свет выкл.", "Off") };
         static readonly Color32 green = new Color32(35, 68, 59, 255);
         static readonly Color32 denied = new Color32(255, 146, 121, 255);
@@ -33,6 +34,9 @@ public sealed partial class RuStoreMenu
         readonly RectTransform panel, playArea, header, status, shelf, tools;
         readonly UiButton undo, redo, save, rotate, light, remove, back, apply;
         readonly UiButton[] edits;
+        readonly UiButton[] inventory = new UiButton[CampLayout.Kinds];
+        readonly UiButton page;
+        bool decor;
         readonly TMP_Text wallet, hint, selectedName, details;
         readonly TMP_Text[] stocks;
         readonly Image selectedImage;
@@ -79,8 +83,9 @@ public sealed partial class RuStoreMenu
             for (int i = 0; i < titles.Length; i++)
             {
                 var kind = (CampKind)i;
-                float x = i / (float)titles.Length;
-                var key = Key(shelf, kind.ToString(), titles[i], x + .004f, (i + 1f) / titles.Length - .004f, () => Pick(kind));
+                float x = (i % 8) / 9f;
+                var key = Key(shelf, kind.ToString(), titles[i], x + .004f, x + 1f / 9f - .004f, () => Pick(kind));
+                inventory[i] = key;
                 var label = key.GetComponentInChildren<TMP_Text>();
                 Place(label.transform, .02f, .274f, .98f, .55f);
                 label.fontSizeMax = 23;
@@ -88,6 +93,8 @@ public sealed partial class RuStoreMenu
                 stocks[i] = Label(key.transform, "Stock", "", .03f, .03f, .97f, .267f, 19);
             }
 
+            page = Key(shelf, "Decor", "", 8f / 9f + .004f, .996f, () => ShowPage(!decor), true);
+            ShowPage(false);
             tools = Strip("Placement");
             selectedImage = Icon(tools, "Item", .018f, .13f, .092f, .87f);
             selectedName = Label(tools, "Selected", "", .10f, .48f, .277f, .91f, 27);
@@ -105,6 +112,14 @@ public sealed partial class RuStoreMenu
             camera.orthographicSize = Mathf.Clamp(Mathf.Max(originalSize * 1.16f, 8.88f), MinZoom, MaxZoom);
             Pan((Vector2)originalPosition - World(Focus));
             ResetTool();
+        }
+
+        void ShowPage(bool second)
+        {
+            decor = second;
+            for (int i = 0; i < inventory.Length; i++)
+                inventory[i].gameObject.SetActive((i >= (int)CampKind.Flowers) == second);
+            page.GetComponentInChildren<TMP_Text>(true).text = second ? L("К базе", "Back") : L("Декор", "Decor");
         }
 
         RectTransform Strip(string name)
@@ -202,6 +217,8 @@ public sealed partial class RuStoreMenu
 
         void Pick(CampKind kind, CampPiece item = null)
         {
+            stroke.Clear();
+            previousStroke.Clear();
             tool = kind;
             moving = item;
             turn = item?.turn ?? 0;
@@ -217,8 +234,8 @@ public sealed partial class RuStoreMenu
             Enable(redo, false);
             Enable(save, false);
             rotate.gameObject.SetActive(kind != CampKind.Path && kind != CampKind.Chicken);
-            rotate.GetComponentInChildren<TMP_Text>(true).text = kind == CampKind.Flowers ? L("Вид", "Style") : L("Поворот", "Rotate");
-            light.gameObject.SetActive(kind == CampKind.Lamp);
+            rotate.GetComponentInChildren<TMP_Text>(true).text = (int)kind >= (int)CampKind.Flowers ? L("Вид", "Style") : L("Поворот", "Rotate");
+            light.gameObject.SetActive(CampLayout.LightSource(kind));
             remove.gameObject.SetActive(item != null);
             int visible = 0;
             foreach (var key in edits) if (key.gameObject.activeSelf) visible++;
@@ -236,7 +253,7 @@ public sealed partial class RuStoreMenu
         void Preview()
         {
             var kind = tool.Value;
-            if (hasPoint) draft.Preview(kind, from, to, turn, mode, moving);
+            if (hasPoint) draft.Preview(kind, from, to, turn, mode, moving, Painting ? stroke : null);
             else draft.Discard();
             bool valid = draft.Error == null;
             bool line = moving == null && (kind == CampKind.Fence || kind == CampKind.Path);
@@ -261,6 +278,7 @@ public sealed partial class RuStoreMenu
                 "The old section goes back into stock. Tap Replace."), Paper);
             else if (hasPoint) Hint(L("Передвиньте пальцем или подтвердите. Для обзора используйте два пальца.",
                 "Drag to move or confirm placement. Use two fingers to pan and zoom."), allowed);
+            else if (kind == CampKind.Path) Hint(L("Веди пальцем по земле. Тропинка повторит твой путь.", "Drag to paint a winding trail."), Paper);
             else if (line) Hint(L("Проведите линию по земле. Для обзора используйте два пальца.",
                 "Draw a line on the ground. Use two fingers to pan and zoom."), Paper);
             else if (kind == CampKind.Flowers) Hint(draft.Plan.Free(kind) > 0

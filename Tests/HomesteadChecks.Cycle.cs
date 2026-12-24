@@ -198,7 +198,7 @@ public static partial class HomesteadChecks
         Tap("MarketSeedsPlus");
         Tap("MarketSeeds");
         ConfirmTwice();
-        Expect(home.Balance == opening - 480 && market.Seeds == 6, "Bought 3 seeds");
+        Expect(home.Balance == opening - 300 - 3 * CabbageMarket.SeedPrice && market.Seeds == 6, "Bought 3 seeds");
         Tap("MarketClose");
         Warp(plot + Vector2.up * 1.2f);
         yield return 10;
@@ -242,7 +242,7 @@ public static partial class HomesteadChecks
         string saved = JsonUtility.ToJson(home.Layout);
         var reload = ReloadGame();
         while (reload.MoveNext()) yield return reload.Current;
-        Expect(JsonUtility.ToJson(home.Layout) == saved && home.Balance == opening - 480 && market.Seeds == 0, "Reloaded both occupied beds and balance");
+        Expect(JsonUtility.ToJson(home.Layout) == saved && home.Balance == opening - 300 - 3 * CabbageMarket.SeedPrice && market.Seeds == 0, "Reloaded both occupied beds and balance");
         At(noon.AddDays(2));
         foreach (var point in new[] {moved, alternate})
         {
@@ -273,7 +273,7 @@ public static partial class HomesteadChecks
         var touches = TradeTouchCheck();
         while (touches.MoveNext()) yield return touches.Current;
         Expect(home.Balance == coins + 3 * sale - 2 * price && market.Fresh == 5 && market.Batches.Count == 2 &&
-            market.BuyRemaining == 1, "Bought 2 at " + price + " with separate expiry");
+            market.BuyRemaining == 10, "Bought 2 at " + price + " with separate expiry");
         long secondExpiry = market.Batches[1].ExpiresUtc;
         int untouched = home.Balance, day = market.Day;
         Tap("MarketBuy");
@@ -281,7 +281,7 @@ public static partial class HomesteadChecks
         Expect(pending != null, "Purchase waiting for confirmation at midnight");
         At(noon.AddDays(2).AddHours(12));
         yield return 3;
-        Expect(market.Day > day && market.BuyRemaining == 3 && Key("MarketConfirm") == null &&
+        Expect(market.Day > day && market.BuyRemaining == 12 && Key("MarketConfirm") == null &&
             home.Balance == untouched, "Midnight invalidated pending purchase");
         Shot("midnight-offer", 854, 393);
         Tap("MarketSellAll");

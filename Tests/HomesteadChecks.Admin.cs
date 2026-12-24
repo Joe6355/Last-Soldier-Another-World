@@ -54,7 +54,7 @@ public static partial class HomesteadChecks
             var batch = market.Batches.Single();
             Expect(market.Now == wall + 86400 + 8 * 3600 && market.Fresh == 18 && market.Seeds == 6 &&
                 batch.ExpiresUtc - market.Now == 64 * 3600 && market.DashLevel == 2 && market.InstinctLevel == 1 &&
-                Key("LastDash") != null && Member<float>(home, "hour") == 0, "Clock, lamp override, inventory and skills survived restart");
+                Key("LastDash") == null && home.DashCost(25) == 20 && Member<float>(home, "hour") == 0, "Clock, lamp override, inventory and skills survived restart");
             Shot("qa-restart");
             ui.ToggleMenu();
             Tap("QaAdmin"); Tap("QaCamp"); Tap("QaTab1");
@@ -186,7 +186,7 @@ public static partial class HomesteadChecks
         Shot("qa-stock-small",854,393,CheckAdminBounds);
         Tap("QaTab1"); AdminJump(0); Tap("QaPlay");
         yield return 6;
-        Expect(Key("LastDash") != null && touch.CanControl && hero.totalCoins == 2040 && !Prefs.HasKey("RuStore.Homestead.v1"),
+        Expect(Key("LastDash") == null && home.DashCost(25) == 20 && touch.CanControl && hero.totalCoins == 2040 && !Prefs.HasKey("RuStore.Homestead.v1"),
             "Resume with learned skill and working mobile controls");
         GameProgress.SaveNow();
     }

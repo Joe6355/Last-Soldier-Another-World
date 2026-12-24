@@ -14,9 +14,29 @@ public sealed partial class CampHomestead
     float darkness, targetDark, sunset, targetDusk, volume = -1;
     bool evening, snow;
     AudioSource birds, crickets;
+    WinterWorld winterWorld;
+    Transform decoratedFir;
+    SpriteRenderer shopkeeper, reflectedLight;
+    MaterialPropertyBlock shopDay, shopWarm;
+    readonly List<(SpriteRenderer halo, SpriteRenderer core, Color hue, float phase)> bulbs =
+        new List<(SpriteRenderer, SpriteRenderer, Color, float)>(24);
+    SpriteRenderer star;
+    float nextFlicker;
 
     void PrepareLight()
     {
+        winterWorld = FindObjectOfType<WinterWorld>();
+        var shop = GameObject.Find("Shoper");
+        if (shop != null && shop.TryGetComponent(out shopkeeper))
+        {
+            shopDay = new MaterialPropertyBlock();
+            shopWarm = new MaterialPropertyBlock();
+            shopkeeper.GetPropertyBlock(shopDay);
+            shopkeeper.GetPropertyBlock(shopWarm);
+            reflectedLight = SpriteAt("Warm reflection", CampArt.Glow, shopkeeper.bounds.center + Vector3.down * .14f, shop.transform.position.z - .09f);
+            reflectedLight.transform.localScale = Vector3.one * 1.48f;
+            reflectedLight.sortingOrder = shopkeeper.sortingOrder + 1;
+        }
         daylight = new Color[maps.Count];
         for (int i = 0; i < maps.Count; i++) daylight[i] = maps[i].color;
         birds = Soundscape(false);
@@ -67,6 +87,79 @@ public sealed partial class CampHomestead
             TintWorld();
         }
         else if (volume != Ui.sfxVolume) MixSounds();
+        // Keep the lights alive while decorating, even with gameplay paused.
+        if (Time.unscaledTime >= nextFlicker)
+        {
+            nextFlicker = Time.unscaledTime + .065f;
+            AnimateLights(Time.unscaledTime);
+        }
+    }
+
+    // Pixel centres on the native sheets from WinterSprites.cjs. Only attach
+    // halos to the decorations the player actually owns, after WinterWorld
+    // has rebuilt the tree. Never modify the preview in the seasonal shop.
+    void PrepareLights()
+    {
+        foreach (var b in bulbs) if (b.halo != null) Destroy(b.halo.gameObject);
+        bulbs.Clear();
+        if (star != null) Destroy(star.gameObject);
+        decoratedFir = winterWorld.CampFir;
+        void Lamp(Transform host, float x, float y, int index, bool topper = false)
+        {
+            var sprite = host.GetComponent<SpriteRenderer>();
+            var b = sprite.sprite.bounds;
+            var centre = new Vector2(b.min.x + (x + .5f) / sprite.sprite.pixelsPerUnit,
+                b.max.y - (y + .5f) / sprite.sprite.pixelsPerUnit);
+            var halo = Glow(host, centre, (topper ? 1.29f : .45f) / Mathf.Abs(host.lossyScale.x));
+            halo.sortingLayerID = sprite.sortingLayerID;
+            halo.sortingOrder = sprite.sortingOrder + 1;
+            if (topper) { star = halo; return; }
+            var core = SpriteAt("Bulb", CampArt.Bulb, Vector2.zero, -.01f, halo.transform);
+            core.transform.localScale = Vector3.one * .23f;
+            core.sortingLayerID = halo.sortingLayerID;
+            core.sortingOrder = halo.sortingOrder + 1;
+            Color hue = index % 3 == 0 ? new Color32(255, 88, 52, 255) :
+                index % 3 == 1 ? new Color32(255, 210, 78, 255) : new Color32(75, 235, 248, 255);
+            bulbs.Add((halo, core, hue, index * 2.4f));
+        }
+
+        int n = 0;
+        var tent = winterWorld.CampTrim.Find("Garland");
+        if (tent != null)
+            for (int i = -21; i <= 21; i += 6)
+            {
+                float t = Mathf.Abs(i) / 24f;
+                Lamp(tent, 24 + i, 3.5f + Mathf.Round(19 * t + 3 * Mathf.Sin(Mathf.PI * t)), n++);
+            }
+        var strand = decoratedFir.Find("Lights");
+        if (strand != null)
+            for (int row = 1; row <= 3; row++)
+            for (int i = -row; i <= row; i++)
+            {
+                float t = i / (float)row;
+                Lamp(strand, 22 + i * 5, (row == 1 ? 15 : row == 2 ? 25 : 36) + Mathf.Round(3 * (1 - t * t)) + .5f, n++);
+            }
+        var tip = decoratedFir.Find("Toy3");
+        if (tip != null) Lamp(tip, 22, 5, 0, true);
+    }
+
+    void AnimateLights(float time)
+    {
+        if (!snow || winterWorld == null || winterWorld.CampFir == null) return;
+        if (decoratedFir != winterWorld.CampFir) PrepareLights();
+        float strength = Mathf.Lerp(.24f, 1, darkness);
+        foreach (var bulb in bulbs)
+        {
+            if (bulb.halo == null) continue;
+            float pulse = Mathf.SmoothStep(0, 1, .5f + .62f * Mathf.Cos(time * 3.8f + bulb.phase));
+            Color light = bulb.hue;
+            light.a = strength * (.08f + .87f * pulse);
+            bulb.halo.color = light;
+            light = Color.Lerp(bulb.hue, Color.white, .4f * pulse);
+            light.a = strength * (.16f + .84f * pulse);
+            bulb.core.color = light;
+        }
+        if (star != null) star.color = new Color(1f, .8f, .26f, strength * (.76f + .18f * Mathf.Sin(2.6f * time)));
     }
 
     void TintWorld()
@@ -78,6 +171,15 @@ public sealed partial class CampHomestead
         TintSea();
         foreach (var prop in scenery)
             if (prop.art != null) prop.art.color = prop.normal * sunlight;
+        if (shopkeeper != null)
+        {
+            // Lift the coat on every animation frame, keeping the shared material intact.
+            shopkeeper.color = Color.Lerp(sunlight, Color.white, darkness);
+            shopWarm.SetVector("_Color", new Vector4(1 + 1.2f * darkness, 1 + .85f * darkness, 1 + .45f * darkness, 1));
+            shopkeeper.SetPropertyBlock(evening ? shopWarm : shopDay);
+            reflectedLight.enabled = evening;
+            reflectedLight.color = new Color(1f, .74f, .36f, .11f + .11f * darkness);
+        }
         for (int i = 0; i < edges.Count; i++)
         {
             edges[i].sprite = CampArt.Verge(edgeKinds[i], snow);
@@ -98,13 +200,13 @@ public sealed partial class CampHomestead
         MixSounds();
     }
 
-    bool Lit(CampPiece p) => p.kind == CampKind.Lamp && (p.light == 1 || p.light == 0 && evening);
+    bool Lit(CampPiece p) => CampLayout.LightSource(p.kind) && (p.light == 1 || p.light == 0 && evening);
 
     void Shade(Prop prop)
     {
         bool lit = Lit(prop.piece);
-        if (prop.piece.kind == CampKind.Lamp)
-            prop.art.sprite = CampArt.Item(CampKind.Lamp, prop.piece.turn, lit);
+        if (CampLayout.LightSource(prop.piece.kind))
+            prop.art.sprite = CampArt.Item(prop.piece.kind, prop.piece.turn, lit);
         if (prop.glow != null)
         {
             prop.glow.enabled = lit;
@@ -123,6 +225,10 @@ public sealed partial class CampHomestead
     void RestoreLight()
     {
         if (daylight == null) return;
+        if (shopkeeper != null) shopkeeper.SetPropertyBlock(shopDay);
+        foreach (var b in bulbs)
+            if (b.halo != null) { b.halo.color = Color.clear; b.core.color = Color.clear; }
+        if (star != null) star.color = Color.clear;
         for (int i = 0; i < maps.Count; i++)
             if (maps[i] != null) maps[i].color = daylight[i];
         foreach (var prop in scenery)

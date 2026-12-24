@@ -85,13 +85,7 @@ public sealed partial class CampHomestead
     internal void QaSkill(bool dash, int level)
     {
         if (!QaAvailable || level < 0 || level > 2) return;
-        if (dash)
-        {
-            remaining = data.dashWait = 0;
-            seconds = -1;
-            Market.DashLevel = level;
-            if (skillButton != null) skillButton.gameObject.SetActive(false);
-        }
+        if (dash) Market.DashLevel = level;
         else Market.InstinctLevel = level;
         Market.Revision++;
         Save();

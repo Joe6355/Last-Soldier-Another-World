@@ -229,8 +229,9 @@ public sealed partial class CampHomestead
             return L("Оставь проход к порталу и сундуку", "Keep the portal and chest clear");
         for (int i = 0; i < FixedSites.Length; i++)
         {
-            // The flat path may meet the edge of the original shop's carpet.
-            if (i == 3 && path && r.yMax <= .51f) continue;
+            // The carpet, trainer, portal entry zones and lamp reserve space for
+            // interaction, not for ground paint. Buildings still block a trail.
+            if (path && i >= 3 && i != 7) continue;
             if (r.Overlaps(FixedSites[i])) return L("Здесь здание или проход", "Keep buildings and entrances clear");
         }
         if (Obstructed(r)) return L("На пути камень или ограда", "A rock or fence is in the way");

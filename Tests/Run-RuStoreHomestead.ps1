@@ -90,7 +90,7 @@ if ($regression) {
     $steps = [ordered]@{ Admin='admin'; AdminAgain='admin-again' }
 } elseif ($Suite -ne 'Smoke') {
     # Week and Again reopen the same isolated save as Skills. Preserve this order.
-    $steps += [ordered]@{ Fields='fields'; Run='acceptance'; Traversal='traversal'; Skills='skills'; Week='week';
+    $steps += [ordered]@{ Fields='fields'; Paths='brush'; Run='acceptance'; Traversal='traversal'; Skills='skills'; Week='week';
         Again='again'; Dash='dash'; Ambience='ambience'; Arena='arena' }
 }
 if ($Suite -eq 'Film') { $steps += [ordered]@{ Movie='movie'; Playback='playback' } }

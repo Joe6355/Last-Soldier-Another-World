@@ -13,11 +13,12 @@ public static partial class CampArt
         return i;
     }
 
-    static readonly Sprite[,] pieces = new Sprite[(int)CampKind.Chicken + 1, 4];
+    static readonly Sprite[,] pieces = new Sprite[CampLayout.Kinds, 4];
     static readonly Sprite[] paths = new Sprite[16], crops = new Sprite[3], traders = new Sprite[5], houses = new Sprite[4], lamps = new Sprite[4];
+    static readonly Sprite[] fires = new Sprite[4];
     static Sprite eastTrail, northTrail;
     static readonly Sprite[,] banks = new Sprite[2, 4];
-    static Sprite sign, seeds, glow, dash, chicken, tentFlap;
+    static Sprite sign, seeds, glow, dash, chicken, tentFlap, bulb;
     static RuntimeAnimatorController chickenController;
     static int chickenScene = -1;
     static Texture2D texture;
@@ -29,6 +30,7 @@ public static partial class CampArt
         turn &= 3;
         if (kind == CampKind.Chicken) return Chicken();
         if (kind == CampKind.Lamp && lit) return lamps[turn];
+        if (kind == CampKind.Firepit && lit) return fires[turn];
         return pieces[(int)kind, turn];
     }
 
@@ -37,6 +39,13 @@ public static partial class CampArt
     {
         switch (kind)
         {
+            case CampKind.Signpost:
+            case CampKind.Banner:
+            case CampKind.Pine: return .43f;
+            case CampKind.Firepit: return .23f;
+            case CampKind.Planter:
+            case CampKind.Woodpile:
+            case CampKind.Barrel: return .19f;
             case CampKind.Apple: return 15f / 26;
             case CampKind.Lamp: return 11f / 26;
             case CampKind.Fence:
@@ -70,6 +79,7 @@ public static partial class CampArt
     public static Sprite Sign { get { Prepare(); return sign; } }
     public static Sprite Seeds { get { Prepare(); return seeds; } }
     public static Sprite Dash { get { Prepare(); return dash; } }
+    public static Sprite Bulb { get { Prepare(); return bulb; } }
     public static Sprite Glow { get { Prepare(); return glow; } }
     public static RuntimeAnimatorController ChickenController { get { Chicken(); return chickenController; } }
 
@@ -98,7 +108,7 @@ public static partial class CampArt
     {
         if (texture != null) return;
         // Pack rows by height, reserving a one-texel border on every side.
-        var sheet = new Texture2D(256, 288, TextureFormat.RGBA32, false)
+        var sheet = new Texture2D(256, 416, TextureFormat.RGBA32, false)
         {
             name = "RuStore camp", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
@@ -162,6 +172,17 @@ public static partial class CampArt
             flap.Bar(6 - half, i, 1 + 2 * half, 1, i < 3 ? 'v' : i < 7 ? 'u' : 'y');
         }
         tentFlap = Add("Warm tent entrance", flap, 24);
+        var glass = new Tile(3, 3);
+        glass.Bar(1, 0, 1, 3, 'w');
+        glass.Bar(0, 1, 3, 1, 'w');
+        bulb = Add("Fairy light", glass, 3);
+        for (int kind = (int)CampKind.Barrel; kind < CampLayout.Kinds; kind++)
+        for (int style = 0; style < 4; style++)
+        {
+            var item = (CampKind)kind;
+            pieces[kind, style] = Add(item.ToString() + style, Ornament(item, style), 24);
+            if (item == CampKind.Firepit) fires[style] = Add("Embers" + style, Ornament(item, style, true), 24);
+        }
         sheet.Apply(false, true);
         texture = sheet;
     }

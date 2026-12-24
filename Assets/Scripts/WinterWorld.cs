@@ -133,6 +133,11 @@ public sealed class WinterWorld : MonoBehaviour
         }
     }
 
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    internal Transform CampTrim => camp;
+    internal Transform CampFir => tree;
+#endif
+
     void BuildSnow()
     {
         var root = new GameObject("Flurries").transform;

@@ -3,6 +3,145 @@ using UnityEngine;
 
 public static partial class CampArt
 {
+    // Decorations share the same 24 px grid and palette as the existing rails.
+    // Style changes the paint and facing, never the object's upright silhouette.
+    static Tile Ornament(CampKind kind, int style, bool lit = false)
+    {
+        bool tall = kind == CampKind.Banner || kind == CampKind.Pine || kind == CampKind.Signpost;
+        var p = new Tile(26, tall ? 32 : 22);
+        char dye = "pbfe"[style], edge = "qlGa"[style], trim = "usvB"[style];
+        int foot = tall ? 26 : 16;
+        p.Disk(13, foot + 1, tall ? 7 : 9, 3, ':');
+        p.Disk(13, foot, tall ? 5 : 7, 2, '_');
+        switch (kind)
+        {
+            case CampKind.Barrel:
+                p.Disk(13, 16, 7, 3, 'k');
+                p.Bar(5, 6, 17, 11, 'k');
+                p.Bar(6, 5, 15, 12, 'D');
+                for (int i = 0; i < 4; i++) p.Bar(6 + 4 * i, 6, 3, 10, i == 0 ? 'B' : i == 3 ? 'T' : 'O');
+                for (int i = 7; i <= 14; i += 7)
+                {
+                    p.Bar(5, i, 17, 3, 'o');
+                    p.Bar(6, i, 14, 1, 'm');
+                    p.Bar(8, i, 3, 1, 'l');
+                }
+                p.Disk(13, 5, 8, 3, 'k');
+                p.Disk(13, 5, 7, 2, 'U');
+                p.Disk(13, 5, 6, 1, style < 2 ? 'O' : 'b');
+                p.Bar(10, 5, 4, 1, style < 2 ? 'T' : 'l');
+                break;
+            case CampKind.Woodpile:
+                for (int row = 2; row >= 0; row--)
+                for (int i = 0; i <= row; i++)
+                {
+                    int x = 10 + 6 * i - row * 3, y = 6 + 5 * row;
+                    for (int j = 6; j >= 0; j--) p.Disk(x + j, y - j / 2, 3, 3, 'd');
+                    p.Bar(x + 2, y - 3, 5, 2, style < 2 ? 'O' : 'M');
+                    p.Disk(x, y, 3, 3, 'D');
+                    p.Disk(x, y, 2, 2, 'U');
+                    p.Disk(x, y, 1, 1, 'O');
+                    p.Dot(x - 1, y - 1, 'Y');
+                }
+                break;
+            case CampKind.Planter:
+                p.Stamp(6, 10, "kkkkkkkkkkkkkk","kCCVVVVVVVVMMk","kMMRRRRRRRRRRk",
+                    ".kVVCVVVVVMMk.",".kMVVVVVVMMRk.","..kMCCVVMMRk..","..kMVVVMMRRk..","...kRMMRRRk...","....kkkkkk....");
+                for (int i = 0; i < 3; i++)
+                {
+                    int x = 8 + i * 5, y = i == 1 ? 4 : 7;
+                    p.Bar(x, y, 1, 11 - y, 'f');
+                    p.Bar(x - 2, 9, 4, 2, 'e');
+                    p.Dot(x - 1, 9, 'a');
+                    p.Disk(x, y, 3, 3, 'g');
+                    p.Disk(x, y, 2, 2, dye);
+                    p.Bar(x - 1, y - 1, 2, 1, edge);
+                    p.Dot(x, y, 'y');
+                }
+                break;
+            case CampKind.Pine:
+                p.Bar(11, 18, 5, 10, 'd');
+                p.Bar(12, 19, 2, 8, 'O');
+                for (int tier = 2; tier >= 0; tier--)
+                {
+                    int top = 2 + tier * 5;
+                    for (int y = 0; y <= 8 + tier; y++)
+                    {
+                        int half = y * (6 + tier * 2) / (8 + tier);
+                        for (int x = -half; x <= half; x++)
+                        {
+                            int py = top + y + Mathf.Abs(x) / 4;
+                            char color = Mathf.Abs(x) == half || y == 8 + tier ? 'g' :
+                                y >= 6 + tier ? 'f' : x < 0 ? 'e' : 'f';
+                            if (y < 6 && Mathf.Abs(x) < half)
+                                color = style < 2 ? (x <= 0 ? 'w' : 'c') : (x <= 0 ? 'G' : 'e');
+                            p.Dot(13 + x, py, color);
+                        }
+                    }
+                }
+                break;
+            case CampKind.Firepit:
+                for (int i = 0; i < 10; i++)
+                {
+                    int x = 13 + Mathf.RoundToInt(8 * Mathf.Cos(i * .6283f));
+                    int y = 15 + Mathf.RoundToInt(3 * Mathf.Sin(i * .6283f));
+                    p.Disk(x, y, 3, 2, 'k');
+                    p.Disk(x, y, 2, 1, style < 2 ? 's' : 'D');
+                    p.Bar(x - 1, y - 1, 2, 1, style < 2 ? 'm' : 'B');
+                }
+                for (int i = 0; i < 10; i++)
+                {
+                    p.Bar(8 + i, 11 + i / 2, 2, 2, 'd');
+                    p.Bar(8 + i, 15 - i / 2, 2, 2, 't');
+                }
+                if (lit) p.Stamp(8, 2, "......v....",".....vv....","....vuv....",
+                    ".v..vuuv...","..vvuuuv.v.","..vuuuuvvv.",".vuuyuuvuv.",".vuuyyuuvv.",
+                    "vuuuyyyuuv.","vuyyyyuuuv.",".vuywyyuv..","..vuyuuv...","...vvvv....");
+                break;
+            default:
+                p.Bar(11, 3, 4, 25, 'k');
+                p.Bar(12, 4, 1, 23, 'B');
+                p.Bar(13, 4, 1, 23, 'T');
+                p.Disk(13, 26, 4, 2, 's');
+                p.Bar(11, 25, 3, 1, 'm');
+                if (kind == CampKind.Banner)
+                {
+                    p.Bar(4, 6, 19, 3, 'd');
+                    p.Bar(5, 6, 17, 1, 'B');
+                    p.Disk(13, 4, 2, 2, 'D');
+                    p.Disk(13, 4, 1, 1, 'u');
+                    for (int x = -6; x <= 6; x++)
+                    {
+                        int h = 15 - Mathf.Abs(x);
+                        p.Bar(13 + x, 8, 1, h, 'k');
+                        if (Mathf.Abs(x) < 6) p.Bar(13 + x, 8, 1, h - 1, x < -3 ? edge : dye);
+                    }
+                    p.Disk(13, 14, 3, 4, 'U');
+                    p.Disk(13, 14, 2, 3, 'Y');
+                    p.Disk(13, 14, 1, 2, dye);
+                }
+                else
+                {
+                    p.Bar(4, 8, 16, 9, 'd');
+                    p.Bar(5, 9, 15, 7, 'O');
+                    p.Bar(5, 9, 14, 1, 'U');
+                    p.Bar(5, 14, 13, 1, 'T');
+                    p.Dot(6, 12, 'm');
+                    for (int i = -4; i <= 4; i++)
+                    {
+                        p.Bar(19, 12 + i, 6 - Mathf.Abs(i), 1, 'd');
+                        if (Mathf.Abs(i) < 4) p.Bar(19, 12 + i, 4 - Mathf.Abs(i), 1, 'B');
+                    }
+                    p.Bar(10, 12, 8, 1, 'Y');
+                    p.Stamp(15, 10, "Y..", ".Y.", "..Y", ".Y.", "Y..");
+                    p.Bar(11, 18, 4, 2, trim);
+                }
+                break;
+        }
+        if ((style & 1) != 0 && kind != CampKind.Banner) p.Mirror();
+        return p;
+    }
+
     // A shallow earthen bank. Only the lip changes with WinterGround, the rock is the same in both seasons.
     static Tile Bank(int variant, bool snow)
     {
