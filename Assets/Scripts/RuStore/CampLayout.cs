@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Persisted ordinals also index the inventory. Append new kinds at the end.
-public enum CampKind { Bed, Path, Fence, Gate, Bench, Lamp, Apple, Chicken, Flowers, Barrel, Woodpile, Planter, Signpost, Pine, Firepit, Banner }
+public enum CampKind { Bed, Path, Fence, Gate, Bench, Lamp, Apple, Chicken, Flowers, Barrel, Woodpile, Planter, Signpost, Pine, Firepit, Banner, Portal }
 
 [Serializable]
 public sealed class CampPiece
@@ -29,23 +29,23 @@ public sealed class CampLayout
 {
     public List<CampPiece> pieces = new List<CampPiece>();
     // Owned includes deployed items. Removing one frees stock, never refunds coins.
-    public int[] owned = { 1, 8, 4, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 };
+    public int[] owned = { 1, 8, 4, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     // Keep unmodified flowers on the native tilemap. A negative ID identifies a lifted cell.
     public List<int> picked = new List<int>();
     public bool importedRails;
 
     public const int BedLimit = 10;
-    public const int Kinds = (int)CampKind.Banner + 1;
+    public const int Kinds = (int)CampKind.Portal + 1;
     internal static readonly string[] FlowerNames = { "sheet_40", "sheet_7", "sheet_15", "sheet_23", "sheet_31", "sheet_39",
         "sheet_47", "sheet_55", "sheet_63", "sheet_71", "sheet_41" };
-    static readonly int[] limits = { BedLimit, 144, 160, 12, 8, 12, 12, 6, 512, 16, 12, 20, 12, 16, 6, 12 };
-    static readonly int[] prices = { 300, 8, 15, 25, 60, 150, 70, 35, 0, 65, 80, 55, 75, 120, 200, 125 };
+    static readonly int[] limits = { BedLimit, 144, 160, 12, 8, 12, 12, 6, 512, 16, 12, 20, 12, 16, 6, 12, 2 };
+    static readonly int[] prices = { 300, 8, 15, 25, 60, 150, 70, 35, 0, 65, 80, 55, 75, 120, 200, 125, 0 };
     static readonly Vector2[] sizes = {
         new Vector2(1.5f, .94f), Vector2.one, new Vector2(1, .18f), new Vector2(1, .18f),
         new Vector2(1.06f, .5f), new Vector2(.42f, .42f), new Vector2(.82f, .68f), new Vector2(.65f, .65f),
-        new Vector2(.32f, .32f), new Vector2(.56f, .56f), new Vector2(.74f, .74f),
+        new Vector2(.32f, .32f), new Vector2(.44f, .44f), new Vector2(.7f, .7f),
         new Vector2(.48f, .48f), new Vector2(.34f, .34f), new Vector2(.62f, .62f),
-        new Vector2(.78f, .78f), new Vector2(.38f, .38f)
+        new Vector2(.64f, .64f), new Vector2(.38f, .38f), new Vector2(.96f, .96f)
     };
     internal static readonly Vector2[] Directions = { Vector2.right, Vector2.up, Vector2.left, Vector2.down };
 
@@ -53,7 +53,7 @@ public sealed class CampLayout
     public static int Price(CampKind kind) => prices[(int)kind];
     public static bool LightSource(CampKind kind) => kind == CampKind.Lamp || kind == CampKind.Firepit;
     public static bool Solid(CampKind kind) => kind != CampKind.Gate && kind != CampKind.Path &&
-        kind != CampKind.Chicken && kind != CampKind.Flowers;
+        kind != CampKind.Chicken && kind != CampKind.Flowers && kind != CampKind.Portal;
     internal static bool Rail(CampKind kind) => kind == CampKind.Fence || kind == CampKind.Gate;
     internal static Vector2 End(int turn) => Directions[turn & 1] * .5f;
     public static Vector2 Size(CampKind kind, int turn)
@@ -75,7 +75,7 @@ public sealed class CampLayout
             if (x != 0 && y != 0) diagonals |= (x > 0 ? 1 : 2) << (y > 0 ? 0 : 2);
             else mask |= x > 0 ? 1 : y > 0 ? 2 : x < 0 ? 4 : 8;
         }
-        // Only fill the inner corner of a complete 2x2 block. An elbow keeps its rounded edge.
+        // Only fill the inner corner of a complete 2x2 block. An elbow keeps its outer border.
         return mask | ((diagonals & InnerCorners(mask)) << 4);
     }
 
@@ -85,13 +85,11 @@ public sealed class CampLayout
         return ((sides & 2) != 0 ? eastWest : 0) | ((sides & 8) != 0 ? eastWest << 2 : 0);
     }
 
-    // Old saves may have different grid origins on either side of a join.
-    // Bridge only adjacent ends. A one-cell eraser gap and diagonals must stay open.
-    internal static bool StaggeredJoin(Vector2 delta)
+    // Use a single lattice for taps, long strokes, moves and migrated saves.
+    internal static Vector2 PathGrid(Vector2 point, Vector2 origin)
     {
-        float a = Mathf.Abs(delta.x), b = Mathf.Abs(delta.y);
-        float along = Mathf.Max(a, b), across = Mathf.Min(a, b);
-        return along <= 1.55f && across <= .55f && (Mathf.Abs(along - 1) > .02f || across > .02f);
+        var offset = point - origin;
+        return origin + new Vector2(Mathf.Floor(offset.x + .5f), Mathf.Floor(offset.y + .5f));
     }
 
     public int Count(CampKind kind)
@@ -128,7 +126,7 @@ public sealed class CampLayout
         if (a.kind == CampKind.Path || b.kind == CampKind.Path)
         {
             var top = a.kind == CampKind.Path ? b.kind : a.kind;
-            if (Rail(top) || top == CampKind.Lamp || top == CampKind.Chicken) return false;
+            if (Rail(top) || top == CampKind.Portal || top == CampKind.Lamp || top == CampKind.Chicken) return false;
             if (top == CampKind.Path) return (a.pos - b.pos).sqrMagnitude < .49f;
         }
         var half = (Size(a.kind, a.turn) + Size(b.kind, b.turn)) * .5f;
@@ -154,6 +152,7 @@ public sealed class CampGround
     readonly Func<Vector2, bool> walkable;
     readonly IList<Vector2> required;
     readonly float clearance;
+    internal readonly Vector2? pathOrigin;
     // A one-metre gate between two perpendicular rails leaves .22 m for the
     // centre of a body with .30 m clearance. At least one cell must fit.
     const float Step = .2f;
@@ -164,13 +163,14 @@ public sealed class CampGround
     int tail;
 
     public CampGround(Rect bounds, Func<Vector2, Vector2, string> terrain, IList<Vector2> required,
-        Func<Vector2, bool> walkable, float clearance = .30f)
+        Func<Vector2, bool> walkable, float clearance = .30f, Vector2? pathOrigin = null)
     {
         this.bounds = bounds;
         this.terrain = terrain;
         this.required = required;
         this.walkable = walkable;
         this.clearance = clearance;
+        this.pathOrigin = pathOrigin;
         width = Mathf.Max(1, Mathf.FloorToInt(bounds.width / Step));
         height = Mathf.Max(1, Mathf.FloorToInt(bounds.height / Step));
         first = bounds.center - new Vector2(width - 1, height - 1) * (Step * .5f);
@@ -244,8 +244,17 @@ public sealed class CampGround
         Flood(start);
         for (int i = 1; i < required.Count; i++)
             if (!Reached(plan, required[i])) return L("Нужен свободный проход к важным точкам", "Keep important routes open");
+        bool accessible = false;
+        int endpoints = 0;
         foreach (var piece in plan.pieces)
         {
+            if (piece.kind == CampKind.Portal)
+            {
+                endpoints++;
+                accessible |= Reached(plan, piece.pos);
+                if (!TryLanding(plan, piece.pos, out _))
+                    return L("Оставь место для выхода из портала", "Leave room to exit the portal");
+            }
             if (piece.kind == CampKind.Gate)
             {
                 var normal = CampLayout.End(piece.turn + 1);
@@ -257,7 +266,35 @@ public sealed class CampGround
             if (piece.kind == CampKind.Chicken && walkable != null && !walkable(piece.pos))
                 return L("Курице нужна свободная земля", "The chicken needs open ground");
         }
+        if (endpoints == 2 && !accessible)
+            return L("Оставь проход к одному из порталов", "Keep one portal accessible");
         return null;
+    }
+
+    static readonly Vector2[] exits = { Vector2.down, Vector2.left, Vector2.right, Vector2.up,
+        new Vector2(-.7071f, -.7071f), new Vector2(.7071f, -.7071f),
+        new Vector2(-.7071f, .7071f), new Vector2(.7071f, .7071f) };
+
+    public bool TryLanding(CampLayout plan, Vector2 gate, out Vector2 position)
+    {
+        for (float distance = 3; distance >= 1.8f; distance -= .55f)
+        foreach (var dir in exits)
+        {
+            var end = gate + distance * dir;
+            if (end.x < bounds.xMin + .4f || end.x > bounds.xMax - .4f ||
+                end.y < bounds.yMin + .4f || end.y > bounds.yMax - .4f) continue;
+            if (!CanRoam(plan, gate, end, .36f)) continue;
+            if ((end - new Vector2(13.58f, .78f)).sqrMagnitude < 3.24f ||
+                (end - new Vector2(17.78f, .78f)).sqrMagnitude < 3.24f) continue;
+            bool clear = true;
+            foreach (var p in plan.pieces)
+                if (p.kind == CampKind.Portal && (end - p.pos).sqrMagnitude < 3.24f) { clear = false; break; }
+            if (!clear) continue;
+            position = end;
+            return true;
+        }
+        position = default;
+        return false;
     }
 
     public List<Vector2> Route(CampLayout plan, Vector2 from, Vector2 to, List<Rect> avoid = null)
@@ -679,8 +716,7 @@ public sealed class CampDraft
             {
                 if (path)
                 {
-                    piece.pos = SnapPath(to, out bool matched);
-                    if (!matched && stroke != null) piece.pos = PathGrid(to);
+                    piece.pos = SnapPath(to);
                 }
                 else if (rail) piece.pos = SnapRail(to, piece.turn, kind == CampKind.Gate);
             }
@@ -719,8 +755,14 @@ public sealed class CampDraft
         return Check(next);
     }
 
-    // A disconnected finger stroke starts on the same lattice as the camp entrance.
-    static Vector2 PathGrid(Vector2 pos) => new Vector2(Mathf.Floor(pos.x) + .5f, Mathf.Round(pos.y));
+    Vector2 SnapPath(Vector2 pos)
+    {
+        if (ground.pathOrigin.HasValue) return CampLayout.PathGrid(pos, ground.pathOrigin.Value);
+        // In a blank plot the first tile sets the spacing for subsequent strokes.
+        foreach (var old in Underneath.pieces)
+            if (old.kind == CampKind.Path) return CampLayout.PathGrid(pos, old.pos);
+        return pos;
+    }
 
     // Retain every bend. Between sparse input events walk the crossed grid
     // boundaries in order so the 4-way sprites always share an edge.
@@ -728,26 +770,7 @@ public sealed class CampDraft
     void Paint(List<Vector2> samples)
     {
         paintedCells.Clear();
-        var origin = SnapPath(samples[0], out bool anchored);
-        if (!anchored)
-        {
-            origin = PathGrid(samples[0]);
-            // An unconnected road still needs to align when crossing an old one.
-            float best = 1.1f * 1.1f;
-            foreach (var old in Underneath.pieces)
-            {
-                if (old.kind != CampKind.Path && old.kind != CampKind.Gate) continue;
-                for (int i = 1; i < samples.Count; i++)
-                {
-                    Vector2 a = samples[i - 1], d = samples[i] - a;
-                    float t = Mathf.Clamp01(Vector2.Dot(old.pos - a, d) / Mathf.Max(.00001f, d.sqrMagnitude));
-                    float gap = (old.pos - a - d * t).sqrMagnitude;
-                    if (gap >= best) continue;
-                    best = gap;
-                    origin = old.pos + (Vector2)Vector2Int.RoundToInt(samples[0] - old.pos);
-                }
-            }
-        }
+        var origin = SnapPath(samples[0]);
         var cell = Vector2Int.zero;
         int limit = CampLayout.Limit(CampKind.Path);
         Place();
@@ -780,36 +803,24 @@ public sealed class CampDraft
     void Trace(CampKind kind, Vector2 from, Vector2 to, bool alternate = false)
     {
         bool path = kind == CampKind.Path;
-        bool anchored;
-        var point = path ? SnapPath(from, out anchored) : SnapPost(from, out anchored);
-        // Drawing towards an existing road or post should connect just as well as
-        // drawing away from it. Only shift a start that has no connection yet.
-        if (!anchored)
+        Vector2 point;
+        if (path)
         {
-            var end = path ? SnapPath(to, out anchored) : SnapPost(to, out anchored);
-            if (anchored)
+            point = SnapPath(from);
+            to = SnapPath(to);
+        }
+        else
+        {
+            point = SnapPost(from, out bool anchored);
+            if (!anchored)
             {
-                var d = end - from;
-                point = end - new Vector2(Mathf.Round(d.x), Mathf.Round(d.y));
-                to = end;
-            }
-            else if (!path) point = AlignPostToRoad(point);
-            else
-            {
-                // A stroke crossing a road midway must meet the existing
-                // tile centres, even when both fingers land away from it.
-                Vector2 bend = Mathf.Abs(to.y - from.y) > Mathf.Abs(to.x - from.x)
-                    ? new Vector2(from.x, to.y) : new Vector2(to.x, from.y);
-                float closest = 1.1f * 1.1f;
-                foreach (var old in Underneath.pieces)
+                var end = SnapPost(to, out anchored);
+                if (anchored)
                 {
-                    if (old.kind != CampKind.Path && old.kind != CampKind.Gate) continue;
-                    float gap = Mathf.Min(DistanceToLeg(old.pos, from, bend), DistanceToLeg(old.pos, bend, to));
-                    if (gap >= closest) continue;
-                    closest = gap;
-                    Vector2 offset = from - old.pos;
-                    point = old.pos + new Vector2(Mathf.Round(offset.x), Mathf.Round(offset.y));
+                    point = end - (Vector2)Vector2Int.RoundToInt(end - from);
+                    to = end;
                 }
+                else point = AlignPostToRoad(point);
             }
         }
         var span = to - point;
@@ -838,13 +849,6 @@ public sealed class CampDraft
         }
     }
 
-    static float DistanceToLeg(Vector2 p, Vector2 a, Vector2 b)
-    {
-        var min = Vector2.Min(a, b);
-        var max = Vector2.Max(a, b);
-        return (p - Vector2.Max(min, Vector2.Min(max, p))).sqrMagnitude;
-    }
-
     // A new fence stroke can start a few screen pixels off the nearby
     // trail's spacing. Align only a loose endpoint, never an existing pen.
     Vector2 AlignPostToRoad(Vector2 point)
@@ -862,22 +866,6 @@ public sealed class CampDraft
                 Consider(point, origin + new Vector2(Mathf.Round(d.x), Mathf.Round(d.y)), ref best, ref radius);
             }
         }
-        return best;
-    }
-
-    Vector2 SnapPath(Vector2 pos, out bool matched)
-    {
-        var best = pos;
-        const float reach = .58f;
-        float radius = reach * reach;
-        foreach (var p in Underneath.pieces)
-        {
-            if (p.kind != CampKind.Path && p.kind != CampKind.Gate) continue;
-            Consider(pos, p.pos, ref best, ref radius);
-            if (p.kind == CampKind.Path)
-                foreach (var dir in CampLayout.Directions) Consider(pos, p.pos + dir, ref best, ref radius);
-        }
-        matched = radius < reach * reach;
         return best;
     }
 

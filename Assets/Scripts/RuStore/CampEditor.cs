@@ -14,7 +14,7 @@ public sealed partial class RuStoreMenu
         readonly string[] titles = { L("Грядка", "Bed"), L("Тропинка", "Path"), L("Забор", "Fence"), L("Калитка", "Gate"),
             L("Скамья", "Bench"), L("Фонарь", "Lamp"), L("Яблоня", "Apple tree"), L("Курица", "Chicken"),
             L("Цветы", "Flowers"), L("Бочка", "Barrel"), L("Дрова", "Logs"), L("Кашпо", "Planter"),
-            L("Указатель", "Signpost"), L("Ель", "Pine"), L("Костёр", "Fire pit"), L("Знамя", "Banner") };
+            L("Указатель", "Signpost"), L("Ель", "Pine"), L("Костёр", "Fire pit"), L("Знамя", "Banner"), L("Портал", "Portal") };
         readonly string[] modes = { L("Авто вечером", "Auto at dusk"), L("Свет всегда", "Always on"), L("Свет выкл.", "Off") };
         static readonly Color32 green = new Color32(35, 68, 59, 255);
         static readonly Color32 denied = new Color32(255, 146, 121, 255);
@@ -31,6 +31,8 @@ public sealed partial class RuStoreMenu
         readonly Func<CampLayout, int, bool> commit;
         readonly Action exit;
         readonly Canvas canvas;
+        const int VisibleItems = 8;
+        readonly ScrollRect scroll;
         readonly RectTransform panel, playArea, header, status, shelf, tools, row, indicator;
         readonly UiButton undo, redo, save, rotate, light, remove, back, apply;
         readonly UiButton[] edits;
@@ -83,12 +85,12 @@ public sealed partial class RuStoreMenu
             var viewport = Node(shelf, "Viewport", .004f, .04f, .996f, 1);
             viewport.gameObject.AddComponent<RectMask2D>();
             viewport.gameObject.AddComponent<Image>().color = Color.clear;
-            const float visible = 7.6f;
-            float fraction = visible / titles.Length;
+            float fraction = (float)VisibleItems / titles.Length;
             row = Node(viewport, "Items", 0, 0, 1 / fraction, 1);
             row.pivot = new Vector2(0, .5f);
             row.anchoredPosition = Vector2.zero;
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.decelerationRate = .025f;
             scroll.viewport = viewport;
             scroll.content = row;
             scroll.vertical = false;
@@ -126,6 +128,18 @@ public sealed partial class RuStoreMenu
             camera.orthographicSize = Mathf.Clamp(Mathf.Max(originalSize * 1.16f, 8.88f), MinZoom, MaxZoom);
             Pan((Vector2)originalPosition - World(Focus));
             ResetTool();
+        }
+
+        void AlignShelf()
+        {
+            if (!shelf.gameObject.activeInHierarchy || Input.GetMouseButton(0) ||
+                Mathf.Abs(scroll.velocity.x) > scroll.viewport.rect.width * .42f) return;
+            float current = scroll.horizontalNormalizedPosition;
+            float steps = titles.Length - VisibleItems;
+            float goal = Mathf.Round(current * steps) / steps;
+            scroll.StopMovement();
+            if (Mathf.Abs(current - goal) > .00001f)
+                scroll.horizontalNormalizedPosition = Mathf.MoveTowards(current, goal, Time.unscaledDeltaTime * .68f);
         }
 
         void Indicate(float position)
@@ -190,6 +204,7 @@ public sealed partial class RuStoreMenu
         {
             int free = draft.Plan.Free(kind);
             if (free > 0) return L("В запасе ", "In stock ") + free;
+            if (kind == CampKind.Portal) return L("На карте", "On map");
             if (kind == CampKind.Flowers) return L("С карты", "On map");
             if (draft.Plan.Count(kind) >= CampLayout.Limit(kind)) return L("Предел", "Limit");
             return CampLayout.Price(kind) + L(" монет", " coins");
@@ -239,6 +254,12 @@ public sealed partial class RuStoreMenu
 
         void Pick(CampKind kind, CampPiece item = null)
         {
+            if (kind == CampKind.Portal && item == null && draft.Plan.Free(kind) <= 0)
+            {
+                Hint(L("Нажми на оранжевый портал на карте, чтобы перенести или убрать его.",
+                    "Tap an orange portal on the map to move or remove it."), Paper);
+                return;
+            }
             erasing = false;
             Enable(eraser, true);
             stroke.Clear();
@@ -257,7 +278,7 @@ public sealed partial class RuStoreMenu
             Enable(undo, false);
             Enable(redo, false);
             Enable(save, false);
-            rotate.gameObject.SetActive(kind != CampKind.Path && kind != CampKind.Chicken);
+            rotate.gameObject.SetActive(kind != CampKind.Path && kind != CampKind.Chicken && kind != CampKind.Portal);
             rotate.GetComponentInChildren<TMP_Text>(true).text = (int)kind >= (int)CampKind.Flowers ? L("Вид", "Style") : L("Поворот", "Rotate");
             light.gameObject.SetActive(CampLayout.LightSource(kind));
             remove.gameObject.SetActive(item != null);
@@ -300,6 +321,8 @@ public sealed partial class RuStoreMenu
                 (-delta) + L(" монет.", " coins."), Paper);
             else if (draft.Replacing) Hint(L("Старый участок вернётся в запас. Нажмите «Заменить».",
                 "The old section goes back into stock. Tap Replace."), Paper);
+            else if (kind == CampKind.Portal) Hint(L("Для перехода поставь оба оранжевых портала.",
+                "Place both orange portals to travel between them."), Paper);
             else if (hasPoint) Hint(L("Передвиньте пальцем или подтвердите. Для обзора используйте два пальца.",
                 "Drag to move or confirm placement. Use two fingers to pan and zoom."), allowed);
             else if (kind == CampKind.Path) Hint(L("Веди пальцем по земле. Тропинка повторит твой путь.", "Drag to paint a winding trail."), Paper);

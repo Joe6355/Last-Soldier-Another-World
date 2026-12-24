@@ -40,6 +40,40 @@ public static partial class CampArt
 
     // Decorations share the same 24 px grid and palette as the existing rails.
     // Style changes the paint and facing, never the object's upright silhouette.
+    static Tile StoneArch(int frame)
+    {
+        var p = new Tile(32, 32);
+        for (int y = 1; y < 31; y++)
+        for (int x = 1; x < 31; x++)
+        {
+            float dx = x - 15.5f, dy = y - 16f;
+            float radius = Mathf.Sqrt(dx * dx + Mathf.Min(0, dy) * Mathf.Min(0, dy));
+            if (radius > 15) continue;
+            if (radius >= 10)
+            {
+                // Mortar between the voussoirs, horizontal courses on the jambs.
+                float block = dy < 0 ? Mathf.Atan2(-dy, dx) * 9 / Mathf.PI : y / 5f;
+                bool joint = block % 1 < .17f || y == 16;
+                char stone = joint || radius >= 14.6f || radius < 10.6f ? 'k' :
+                    radius > 13.5f ? 'l' : radius < 11.6f ? 'D' : (int)block % 3 == 1 ? 's' : 'm';
+                p.Dot(x, y, stone);
+                continue;
+            }
+            float d = Mathf.Sqrt(dx * dx + dy * dy);
+            char fire = 'k';
+            if (frame < 8 && d <= 10)
+            {
+                float band = (d + frame * .875f) % 7;
+                float angle = Mathf.Atan2(dy, dx) + frame * Mathf.PI / 4;
+                fire = d > 9 ? 't' : band < 1 ? 'y' : band < 2 ? 'u' : band < 3 ? 'v' : band < 5 ? 't' : 'R';
+                if (d >= 7 && d <= 9 && Mathf.Sin(angle) > .91f) fire = 'w';
+            }
+            p.Dot(x, y, fire);
+        }
+        p.Stamp(13, 1, ".kkkk.", "kUUUUk", "kBBBOk", ".kOOk.", ".kkkk.");
+        return p;
+    }
+
     static Tile Ornament(CampKind kind, int style, int flame = -1)
     {
         bool tall = kind == CampKind.Banner || kind == CampKind.Pine || kind == CampKind.Signpost;
@@ -51,20 +85,28 @@ public static partial class CampArt
         switch (kind)
         {
             case CampKind.Barrel:
-                p.Disk(13, 16, 7, 3, 'k');
-                p.Bar(5, 6, 17, 11, 'k');
-                p.Bar(6, 5, 15, 12, 'D');
-                for (int i = 0; i < 4; i++) p.Bar(6 + 4 * i, 6, 3, 10, i == 0 ? 'B' : i == 3 ? 'T' : 'O');
-                for (int i = 7; i <= 14; i += 7)
-                {
-                    p.Bar(5, i, 17, 3, 'o');
-                    p.Bar(6, i, 14, 1, 'm');
-                    p.Bar(8, i, 3, 1, 'l');
-                }
-                p.Disk(13, 5, 8, 3, 'k');
-                p.Disk(13, 5, 7, 2, 'U');
-                p.Disk(13, 5, 6, 1, style < 2 ? 'O' : 'b');
-                p.Bar(10, 5, 4, 1, style < 2 ? 'T' : 'l');
+                // Separate the elliptical lid from the two shaded iron hoops.
+                p.Stamp(7, 1,
+                    "...kkkkkkk...",
+                    ".kkUUUUBBBkk.",
+                    ".kUBBOBOOOTk.",
+                    ".kOUUUBBBOTk.",
+                    ".kBTOOOOTTDk.",
+                    "kmlsDDDDDsmsk",
+                    "kosmlmmmmsook",
+                    "kTBDoooooDTdk",
+                    "kTODUBTOOTTDk",
+                    "kBODUBTOOTTDk",
+                    "kTODBBTOOTDDk",
+                    "kTODBOTOTTDdk",
+                    "kmscDDDDDsmok",
+                    "koomlmmmmsook",
+                    ".kBDoooooDDk.",
+                    ".kTOTBTOOTdk.",
+                    ".kDDTOOTDDdk.",
+                    "..kkkkkkkkk..");
+                if (style > 1) p.Stamp(9, 3, "blllmbbb", ".bbbbbb.");
+                else p.Dot(15, 3, 'D');
                 break;
             case CampKind.Woodpile:
                 for (int row = 2; row >= 0; row--)
@@ -73,10 +115,9 @@ public static partial class CampArt
                     int x = 10 + 6 * i - row * 3, y = 6 + 5 * row;
                     for (int j = 6; j >= 0; j--) p.Disk(x + j, y - j / 2, 3, 3, 'd');
                     p.Bar(x + 2, y - 3, 5, 2, style < 2 ? 'O' : 'M');
-                    p.Disk(x, y, 3, 3, 'D');
-                    p.Disk(x, y, 2, 2, 'U');
-                    p.Disk(x, y, 1, 1, 'O');
-                    p.Dot(x - 1, y - 1, 'Y');
+                    p.Stamp(x - 3, y - 3, "..ddd..", ".dYUUd.", "dYBBBUd", "dUBOTBd", "dUBBBBd", ".dBOOd.", "..ddd..");
+                    p.Dot(x + (i == 0 ? 1 : -1), y - 1, 'U');
+                    p.Bar(x + 3, y - 2, 2, 1, 'B');
                 }
                 break;
             case CampKind.Planter:
@@ -86,11 +127,12 @@ public static partial class CampArt
                 {
                     int x = 8 + i * 5, y = i == 1 ? 4 : 7;
                     p.Bar(x, y, 1, 11 - y, 'f');
-                    p.Bar(x - 2, 9, 4, 2, 'e');
-                    p.Dot(x - 1, 9, 'a');
+                    p.Stamp(x - 3, 8, "gag..gGg", ".faggGe.", "..gfefg.");
                     p.Disk(x, y, 3, 3, 'g');
-                    p.Disk(x, y, 2, 2, dye);
+                    p.Bar(x - 2, y - 1, 5, 3, dye);
+                    p.Bar(x - 1, y - 2, 3, 5, dye);
                     p.Bar(x - 1, y - 1, 2, 1, edge);
+                    p.Dot(x + 1, y + 1, edge);
                     p.Dot(x, y, 'y');
                 }
                 break;
@@ -105,30 +147,35 @@ public static partial class CampArt
                         int half = y * (6 + tier * 2) / (8 + tier);
                         for (int x = -half; x <= half; x++)
                         {
-                            int py = top + y + Mathf.Abs(x) / 4;
+                            int tip = Mathf.Abs(x) / 4 + ((x + tier + 10) % 4 == 1 ? 1 : 0);
+                            int py = top + y + (y > 2 ? tip : 0);
                             char color = Mathf.Abs(x) == half || y == 8 + tier ? 'g' :
                                 y >= 6 + tier ? 'f' : x < 0 ? 'e' : 'f';
-                            if (y < 6 && Mathf.Abs(x) < half)
-                                color = style < 2 ? (x <= 0 ? 'w' : 'c') : (x <= 0 ? 'G' : 'e');
+                            if (y < 5 + tier && Mathf.Abs(x) < half)
+                                color = style < 2 ? (y == 4 + tier ? 'l' : x <= 0 ? 'w' : 'c') : (x <= 0 ? 'G' : 'e');
+                            if (y == 6 + tier && x < 0 && x > -half) color = 'a';
                             p.Dot(13 + x, py, color);
                         }
                     }
                 }
                 break;
             case CampKind.Firepit:
+                p.Disk(13, 15, 9, 4, 'd');
                 for (int i = 0; i < 10; i++)
                 {
-                    int x = 13 + Mathf.RoundToInt(8 * Mathf.Cos(i * .6283f));
+                    int x = 13 + Mathf.RoundToInt(7 * Mathf.Cos(i * .6283f));
                     int y = 15 + Mathf.RoundToInt(3 * Mathf.Sin(i * .6283f));
                     p.Disk(x, y, 3, 2, 'k');
                     p.Disk(x, y, 2, 1, style < 2 ? 's' : 'D');
                     p.Bar(x - 1, y - 1, 2, 1, style < 2 ? 'm' : 'B');
+                    if (i % 3 != 1) p.Dot(x - 1, y - 1, style < 2 ? 'l' : 'U');
                 }
                 for (int i = 0; i < 10; i++)
                 {
                     p.Bar(8 + i, 11 + i / 2, 2, 2, 'd');
                     p.Bar(8 + i, 15 - i / 2, 2, 2, 't');
                 }
+                p.Stamp(8, 15, "OO.....M", "BU....BB");
                 if (flame < 0) break;
                 // The coal bed stays still as the core grows, splits and sheds sparks.
                 p.Disk(13, 12, 6, 3, 'd');
@@ -183,6 +230,10 @@ public static partial class CampArt
                         p.Bar(13 + x, 8, 1, h, 'k');
                         if (Mathf.Abs(x) < 6) p.Bar(13 + x, 8, 1, h - 1, x < -3 ? edge : dye);
                     }
+                    p.Bar(8, 8, 11, 1, 'D');
+                    p.Bar(8, 9, 11, 1, trim);
+                    p.Bar(9, 6, 1, 3, 'U');
+                    p.Bar(17, 6, 1, 3, 'U');
                     p.Disk(13, 14, 3, 4, 'U');
                     p.Disk(13, 14, 2, 3, 'Y');
                     p.Disk(13, 14, 1, 2, dye);
@@ -193,7 +244,10 @@ public static partial class CampArt
                     p.Bar(5, 9, 15, 7, 'O');
                     p.Bar(5, 9, 14, 1, 'U');
                     p.Bar(5, 14, 13, 1, 'T');
+                    p.Bar(7, 10, 4, 1, 'B');
+                    p.Bar(7, 15, 6, 1, 'D');
                     p.Dot(6, 12, 'm');
+                    p.Dot(7, 12, 'k');
                     for (int i = -4; i <= 4; i++)
                     {
                         p.Bar(19, 12 + i, 6 - Mathf.Abs(i), 1, 'd');
@@ -296,7 +350,7 @@ public static partial class CampArt
             bool horizontal = (sides & (x < 12 ? 4 : 1)) != 0;
             bool vertical = (sides & (y < 12 ? 2 : 8)) != 0;
             int dx = Mathf.Abs(x * 2 - 23), dy = Mathf.Abs(y * 2 - 23);
-            int distance = dx * dx + dy * dy;
+            int distance = Mathf.Max(dx * dx, dy * dy);
             if (horizontal) distance = dy * dy;
             if (vertical) distance = Mathf.Min(distance, dx * dx);
             int corner = (x >= 12 ? 16 : 32) << (y < 12 ? 0 : 2);

@@ -70,6 +70,20 @@ public class Portal : Sounds
         RefreshLabel();
     }
 
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+    internal bool LocalLink => destinationArena == null && originArena == null;
+    internal void DelayReentry() => lastTeleportTime = Time.time;
+    SpriteRenderer returnRing;
+
+    private void LateUpdate()
+    {
+        if (destinationArena != null || originArena != null && originArena.IsCrimson) return;
+        // The native one-shot Open animation stops on its final frame. Keep the
+        // proximity sounds, but animate the orange, non-combat side continuously.
+        if (returnRing == null && !TryGetComponent(out returnRing)) return;
+        returnRing.sprite = CampArt.Gateway(Time.time);
+    }
+#endif
     private void OnTriggerEnter2D(Collider2D other) => TryTeleport(other);
     private void OnTriggerStay2D(Collider2D other)
     {
@@ -87,6 +101,10 @@ public class Portal : Sounds
         if (other.CompareTag("Player"))
         {
             // Телепортируем в позицию "linkedPortal" + офсет
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            // Physics may still deliver contacts collected before a warp in the same step.
+            if (((Vector2)(other.transform.position - transform.position)).sqrMagnitude > 4f) return;
+#endif
             if (originArena != null) originArena.AbandonRun();
             if (destinationArena != null && WaveSpawner.ActiveArena != null && WaveSpawner.ActiveArena != destinationArena)
                 WaveSpawner.ActiveArena.AbandonRun();
@@ -104,6 +122,15 @@ public class Portal : Sounds
     public void MoveTraveller(Transform traveller)
     {
         Vector3 position = linkedPortal.position + (Vector3)offset;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (destinationArena == null && linkedPortal.TryGetComponent<Portal>(out var arrival))
+        {
+            var camp = CampHomestead.Current;
+            Vector2 point = camp != null ? camp.Arrival(linkedPortal.position) : (Vector2)linkedPortal.position + 3 * Vector2.down;
+            position = new Vector3(point.x, point.y, position.z);
+            arrival.DelayReentry();
+        }
+#endif
         Vector3 delta = position - traveller.position;
         traveller.position = position;
         var body = traveller.GetComponent<Rigidbody2D>();

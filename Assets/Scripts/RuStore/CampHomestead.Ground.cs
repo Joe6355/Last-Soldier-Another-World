@@ -22,7 +22,7 @@ public sealed partial class CampHomestead
         Cabin, new Rect(-2.81f, .59f, 2, 2.5f), new Rect(-.56f, .98f, 2.87f, 2.44f),
         new Rect(.14f, -.42f, 1.74f, 1.6f), new Rect(2.17f, -.87f, 1.86f, 2.4f),
         new Rect(12.35f, -1.21f, 2.45f, 3.43f), new Rect(16.55f, -1.21f, 2.45f, 3.43f),
-        new Rect(-24.9f, -19.9f, 3.27f, 3.64f), new Rect(-10.58f, .31f, .48f, .56f)
+        new Rect(-10.58f, .31f, .48f, .56f)
     };
     readonly List<Vector2> visits = new List<Vector2>();
     readonly List<Tilemap> maps = new List<Tilemap>();
@@ -187,11 +187,103 @@ public sealed partial class CampHomestead
         visits.Add(new Vector2(3.04f, -.31f)); // instructor
         visits.Add(new Vector2(13.58f, -.8f));
         visits.Add(new Vector2(17.78f, -.8f));
-        visits.Add(new Vector2(-23.14f, -19));
         visits.Add(new Vector2(6, 7));         // northern lane
         fixedVisits = visits.Count;
-        ground = new CampGround(Hill, Site, visits, CanWalk);
+        ground = new CampGround(Hill, Site, visits, CanWalk, pathOrigin: new Vector2(.5f, 0));
+        AlignOldTrails(Layout);
         if (decor != null) ReadFlowers(decor);
+        ImportPortals();
+    }
+
+    // A pre-grid save can have two overlapping rows offset by a fraction of a tile.
+    // Keep ownership, crops and furniture unchanged. A duplicate or obstructed
+    // cell becomes available in stock rather than being charged a second time.
+    void AlignOldTrails(CampLayout plan)
+    {
+        var occupied = new HashSet<Vector2>();
+        for (int i = plan.pieces.Count - 1; i >= 0; i--)
+        {
+            var tile = plan.pieces[i];
+            if (tile.kind != CampKind.Path) continue;
+            var cell = CampLayout.PathGrid(tile.pos, ground.pathOrigin.Value);
+            bool clear = occupied.Add(cell);
+            if (clear && !cell.Equals(tile.pos))
+            {
+                tile.pos = cell;
+                clear = Hill.Contains(cell - Vector2.one * .5f) && Hill.Contains(cell + Vector2.one * .499f)
+                    && Site(cell, Vector2.one) == null;
+                if (clear)
+                    foreach (var other in plan.pieces)
+                        if (other.kind != CampKind.Path && CampLayout.Overlap(tile, other)) { clear = false; break; }
+            }
+            if (!clear) plan.pieces.RemoveAt(i);
+        }
+    }
+
+    Portal[] shortcuts;
+    readonly PortalAnim[] proximity = new PortalAnim[2];
+
+    void ImportPortals()
+    {
+        foreach (var gate in FindObjectsOfType<Portal>(true))
+        {
+            if (!gate.LocalLink || !OnIsland(gate.transform.position) || gate.linkedPortal == null ||
+                !gate.linkedPortal.TryGetComponent<Portal>(out var other) || other.linkedPortal != gate.transform ||
+                !other.LocalLink || !OnIsland(other.transform.position)) continue;
+            shortcuts = new[] { gate, other };
+            break;
+        }
+        if (shortcuts == null) return;
+        // The sound triggers are siblings of the portal objects in SampleScene.
+        foreach (var trigger in FindObjectsOfType<PortalAnim>(true))
+            for (int i = 0; i < shortcuts.Length; i++)
+                if (trigger.portalAnimator != null && trigger.portalAnimator.transform == shortcuts[i].transform)
+                    proximity[i] = trigger;
+        if (Layout.owned[(int)CampKind.Portal] != 0) return;
+        Layout.owned[(int)CampKind.Portal] = 2;
+        int id = 0;
+        foreach (var piece in Layout.pieces) id = Mathf.Max(id, piece.id);
+        foreach (var gate in shortcuts)
+        {
+            var endpoint = new CampPiece { kind = CampKind.Portal, id = ++id, pos = gate.transform.position };
+            if (!Layout.pieces.Exists(other => CampLayout.Overlap(endpoint, other))) Layout.pieces.Add(endpoint);
+        }
+        Save();
+    }
+
+    bool DeployPortals(CampLayout plan)
+    {
+        if (shortcuts == null) return false;
+        bool active = safe == null && plan.Count(CampKind.Portal) == 2;
+        int i = 0;
+        if (active)
+        {
+            foreach (var p in plan.pieces)
+            {
+                if (p.kind != CampKind.Portal) continue;
+                var gate = shortcuts[i++];
+                gate.transform.position = new Vector3(p.pos.x, p.pos.y, gate.transform.position.z);
+                if ((p.pos - (Vector2)transform.position).sqrMagnitude < 2.25f) gate.DelayReentry();
+            }
+        }
+        for (i = 0; i < shortcuts.Length; i++)
+        {
+            shortcuts[i].gameObject.SetActive(active);
+            if (proximity[i] == null) continue;
+            if (active)
+            {
+                proximity[i].transform.position = shortcuts[i].transform.position;
+                if (proximity[i].TryGetComponent<CircleCollider2D>(out var area)) area.offset = Vector2.zero;
+            }
+            proximity[i].gameObject.SetActive(active);
+        }
+        return active;
+    }
+
+    internal Vector2 Arrival(Vector2 gate)
+    {
+        if (ground != null && ground.TryLanding(Layout, gate, out var end)) return end;
+        return Spawn;
     }
 
     static Rect Foot(Vector2 at, Vector2 size) => new Rect(at - size * .5f, size);
@@ -224,14 +316,14 @@ public sealed partial class CampHomestead
         if (!path)
             foreach (var bank in Banks)
                 if (r.Overlaps(bank)) return L("Здесь крутой склон", "This slope is too steep");
-        // The northeast portal and chest occupy a separate enclosure reached from PortalA.
-        if (!path && r.xMax > 16.65f && r.yMax > 13.2f)
+        bool portal = size == CampLayout.Size(CampKind.Portal, 0);
+        if (!path && r.xMax > 16.65f && r.yMax > 13.2f && (!portal || r.Overlaps(new Rect(20.3f, 16.9f, 1.9f, 2))))
             return L("Оставь проход к порталу и сундуку", "Keep the portal and chest clear");
         for (int i = 0; i < FixedSites.Length; i++)
         {
             // The carpet, trainer, portal entry zones and lamp reserve space for
             // interaction, not for ground paint. Buildings still block a trail.
-            if (path && i >= 3 && i != 7) continue;
+            if (path && i >= 3) continue;
             if (r.Overlaps(FixedSites[i])) return L("Здесь здание или проход", "Keep buildings and entrances clear");
         }
         if (Obstructed(r)) return L("На пути камень или ограда", "A rock or fence is in the way");

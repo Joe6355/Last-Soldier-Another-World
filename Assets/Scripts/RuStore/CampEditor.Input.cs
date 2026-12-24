@@ -106,6 +106,7 @@ public sealed partial class RuStoreMenu
         {
             if (closed || busy || !panel.gameObject.activeInHierarchy) return;
             int touches = Input.touchCount;
+            if (touches == 0) AlignShelf();
             if (touches >= 2)
             {
                 StopDrag();

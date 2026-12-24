@@ -34,7 +34,7 @@ public static partial class HomesteadChecks
     static void CheckShelfTap(bool right)
     {
         var bounds = Area((RectTransform)Key("Eraser").transform.parent.parent.Find("Inventory/Viewport"));
-        var edge = Key(right ? "Bed" : "Banner");
+        var edge = Key(right ? "Bed" : "Portal");
         var screen = Area((RectTransform)edge.transform).center;
         Expect(bounds.Contains(screen) && FirstButtonAt(screen) == edge, "Tap reaches " + edge.name);
     }
@@ -88,12 +88,15 @@ public static partial class HomesteadChecks
         yield return 2;
         Shot("offset-preview",1600,720);
         editor.QaAction("Apply");
-        Expect(Object.FindObjectsOfType<SpriteRenderer>().Any(a=>a.name == "Trail join" && a.enabled), "Legacy offset bridge");
+        var rightAngle = editor.QaPlan.pieces.Single(p => p.kind == CampKind.Path && p.pos == new Vector2(6.5f, 0));
+        Expect(CampLayout.Sides(rightAngle, editor.QaPlan.pieces) == 10 &&
+            editor.QaPlan.pieces.Where(p => p.kind == CampKind.Path).All(p => p.pos.x % 1 != 0 && p.pos.y % 1 == 0),
+            "Offset stroke aligned with north and south tiles");
         yield return 2;
         Shot("offset-join",1600,720);
         editor.QaAction("Undo");
         editor.QaAction("Undo");
-        Expect(!Object.FindObjectsOfType<SpriteRenderer>().Any(a=>a.name == "Trail join" && a.enabled), "No phantom bridge after undo");
+        Expect(!editor.QaPlan.pieces.Contains(rightAngle), "Undo restores original ground");
         Place(CampKind.Fence, new Vector2(6.1f, .14f));
         Place(CampKind.Lamp, new Vector2(8.7f, -.34f));
         Place(CampKind.Path, new Vector2(8.5f, -1), new Vector2(8.5f, 4));
@@ -121,6 +124,12 @@ public static partial class HomesteadChecks
         yield return 2;
         CheckShelfTap(false);
         Shot("shelf", 854,393);
+        var scroll = Key("Eraser").transform.parent.parent.Find("Inventory/Viewport").GetComponent<ScrollRect>();
+        scroll.horizontalNormalizedPosition = .39f;
+        yield return 12;
+        Expect(Mathf.Abs(scroll.horizontalNormalizedPosition * (CampLayout.Kinds - 8) - 4f) < .005f,
+            "Flick settles on a whole card");
+        Shot("shelf-middle", 1280, 576);
         SwipeShelf(true);
         yield return 2;
         CheckShelfTap(true);
@@ -239,12 +248,19 @@ public static partial class HomesteadChecks
 
         // Build an old eight-slot save within the disposable player profile.
         var legacy = home.Layout.Copy();
-        legacy.pieces.RemoveAll(item => item.kind == CampKind.Fence);
+        legacy.pieces.RemoveAll(item => item.kind == CampKind.Fence || item.kind == CampKind.Portal);
         legacy.owned[(int)CampKind.Fence] = 4;
         legacy.importedRails = false;
         System.Array.Resize(ref legacy.owned, 8);
         long seed = market.Now - 1234;
         legacy.pieces.Add(new CampPiece { id=95, kind=CampKind.Bed, pos=plot, planted = new long[]{seed,0,0} });
+        int stock = legacy.Free(CampKind.Path);
+        int[] oldIds = { 96, 97, 98, 99 };
+        var oldRoad = new[] { new Vector2(6.5f, 0), new Vector2(6.04f, 1.37f),
+            new Vector2(6.04f, 2.37f), new Vector2(6.94f, 1.13f) };
+        for (int i = 0; i < oldRoad.Length; i++)
+            legacy.pieces.Add(new CampPiece { id=oldIds[i], kind=CampKind.Path, pos=oldRoad[i] });
+        legacy.owned[(int)CampKind.Path] += oldRoad.Length;
         var old = JsonUtility.ToJson(legacy).Replace(",\"picked\":[],\"importedRails\":false", "");
         Expect(!old.Contains("importedRails") && !old.Contains("picked"), "Legacy record contains only old fields");
         Prefs.SetString("RuStore.Homestead.v1", "{\"layout\":" + old + ",\"market\":" + JsonUtility.ToJson(market) + "}");
@@ -254,6 +270,9 @@ public static partial class HomesteadChecks
         Expect(home.Layout.owned.Length==CampLayout.Kinds && home.Layout.Count(CampKind.Fence)==79 &&
             home.Layout.pieces.Single(x => x.id==95).planted[0]==seed && home.Layout.Free(CampKind.Fence)==4,
             "Original sowing time preserved when importing the old layout");
+        var middle = home.Layout.pieces.Single(p => p.kind == CampKind.Path && p.pos == new Vector2(6.5f, 1));
+        Expect(home.Layout.Free(CampKind.Path) == stock + 1 && CampLayout.Sides(middle, home.Layout.pieces) == 10 &&
+            home.Layout.Count(CampKind.Portal) == 2, "Old roads snapped, surplus returned, portals imported");
         hero.AddCoin(2000);
         int funds = home.Balance;
         Tap("Arrange");
@@ -282,7 +301,9 @@ public static partial class HomesteadChecks
         editor.QaDrag(Vector2.down * 10, Vector2.zero);
         Place(CampKind.Path, new Vector2(-5.5f, 0), new Vector2(-5.5f,-2));
         Place(CampKind.Path, new Vector2(-8.5f,-3), new Vector2(-8.5f,-5));
-        Expect(editor.QaCost == 8, "Nine path tiles, eight free");
+        Expect(editor.QaCost == 0 && editor.QaPlan.Free(CampKind.Path) == 0, "Nine paths use eight free tiles plus the old duplicate");
+        Place(CampKind.Path, new Vector2(5.5f,0));
+        Expect(editor.QaCost == 8, "Charge only for the tenth tile");
         for (int i=0; i<9; i++) Place(CampKind.Bed, new Vector2(-14+i%5*2, -6.5f - i/5*2));
         Expect(editor.QaPlan.Count(CampKind.Bed)==10 && editor.QaCost==2708, "Ten beds, nine new ones and one paid path tile");
         PreviewInvalid(new Vector2(5,2), "Eleventh bed");

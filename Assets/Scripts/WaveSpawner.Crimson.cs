@@ -127,8 +127,24 @@ public partial class WaveSpawner
         if (arenaPlayer == null) return false;
         float radius = Mathf.Max(1f, minimumSpawnDistance);
         bool Safe(Vector3 point) => ContainsArenaPoint(point, .6f)
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            && DryFootprint(point, .52f)
+#endif
             && ((Vector2)(point - arenaPlayer.transform.position)).sqrMagnitude >= radius * radius;
         if (Safe(preferred)) return true;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        // Preserve the intended attack sector if a patrol starts in the shallows.
+        if (!DryFootprint(preferred, .52f))
+        {
+            Vector2 center = GetComponent<Collider2D>().bounds.center;
+            for (int i = 0; i < 22; i++)
+            {
+                Vector2 corrected = Vector2.MoveTowards(position, center, .45f);
+                position = new Vector3(corrected.x, corrected.y, preferred.z);
+                if (Safe(position)) return true;
+            }
+        }
+#endif
         for (int attempt = 0; attempt < 24; attempt++)
         {
             if (spawnPoints.Count == 0) break;

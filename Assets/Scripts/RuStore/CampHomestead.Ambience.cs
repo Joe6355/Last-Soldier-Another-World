@@ -201,8 +201,6 @@ public sealed partial class CampHomestead
             tentEntry.enabled = tentLight.enabled = evening;
             tentLight.color = Gold * new Color(1, 1, 1, .34f + .47f * darkness);
         }
-        if (editor == null)
-            for (int i = 0; i < activeSeams; i++) seams[i].color = sunlight;
         for (int i = 0; i < activeProps; i++) Shade(props[i]);
         RefreshCrops();
         MixSounds();

@@ -427,12 +427,18 @@ public partial class WaveSpawner : MonoBehaviour
 
     private bool SpawnEnemyAt(WaveConfig wave, Vector3 spawnPos)
     {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (!TrySafeSpawn(spawnPos, out spawnPos)) return false;
+#endif
         regularBosses.RemoveAll(enemy => enemy == null || !enemy.activeInHierarchy);
         if (!crimsonArena && CurrentWaveNumber >= regularBossFirstWave
             && (enemiesSpawnedInWave + 1) % Mathf.Max(2, regularBossSpawnEvery) == 0
             && regularBosses.Count < maxConcurrentRegularBosses && SpawnRegularBoss(spawnPos)) return true;
 
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+#else
         if (!TrySafeSpawn(spawnPos, out spawnPos)) return false;
+#endif
         int enemyLevel = SelectEnemyIndex(wave);
         if (enemyPrefabs[enemyLevel] == null) return false;
 
@@ -595,6 +601,10 @@ public partial class WaveSpawner : MonoBehaviour
         if (TipsManager.IsGuideActive) return;
         if (collision.CompareTag("Player") && !playerInsideZone && CanEnter)
         {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+            // A second player collider can still report Stay during the physics tick of an exit.
+            if (!ContainsArenaPoint(collision.transform.position)) return;
+#endif
             if (ActiveArena != null && ActiveArena != this) ActiveArena.AbandonRun();
             ActiveArena = this;
             playerInsideZone = true;

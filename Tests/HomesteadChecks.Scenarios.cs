@@ -78,6 +78,7 @@ public static partial class HomesteadChecks
             case "arena": steps = NoTrading(); break;
             case "traversal": steps = FieldTrip(); break;
             case "sorties": steps = Patrols(); break;
+            case "portals": steps = Shortcuts(); break;
             case "brush": steps = Brush(); break;
             case "fields": steps = FieldEditor(); break;
             case "ambience": steps = EnvironmentCheck(); break;

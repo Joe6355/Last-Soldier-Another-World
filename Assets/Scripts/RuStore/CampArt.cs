@@ -17,6 +17,13 @@ public static partial class CampArt
     static readonly Sprite[] paths = new Sprite[256], crops = new Sprite[3], traders = new Sprite[5], houses = new Sprite[4], lamps = new Sprite[4];
     static readonly Sprite[,] fires = new Sprite[4, 6];
     static Sprite crystal;
+    static readonly Sprite[] portals = new Sprite[9];
+
+    public static Sprite Gateway(float seconds)
+    {
+        Prepare();
+        return portals[seconds < 0 ? 8 : Mathf.FloorToInt(seconds * 10) % 8];
+    }
     static Sprite eastTrail, northTrail;
     static readonly Sprite[,] banks = new Sprite[2, 4];
     static Sprite sign, seeds, glow, dash, chicken, tentFlap, bulb;
@@ -29,6 +36,7 @@ public static partial class CampArt
         Prepare();
         if (kind == CampKind.Flowers) return flowers[turn % flowers.Length];
         turn &= 3;
+        if (kind == CampKind.Portal) return portals[0];
         if (kind == CampKind.Chicken) return Chicken();
         if (kind == CampKind.Lamp && lit) return lamps[turn];
         if (kind == CampKind.Firepit && lit) return fires[turn, 0];
@@ -42,11 +50,11 @@ public static partial class CampArt
         {
             case CampKind.Signpost:
             case CampKind.Banner:
-            case CampKind.Pine: return .43f;
-            case CampKind.Firepit: return .23f;
+            case CampKind.Pine: return .37f;
+            case CampKind.Firepit: return .17f;
             case CampKind.Planter:
-            case CampKind.Woodpile:
-            case CampKind.Barrel: return .19f;
+            case CampKind.Woodpile: return .17f;
+            case CampKind.Barrel: return .21f;
             case CampKind.Apple: return 15f / 26;
             case CampKind.Lamp: return 11f / 26;
             case CampKind.Fence:
@@ -115,7 +123,7 @@ public static partial class CampArt
     {
         if (texture != null) return;
         // Pack rows by height, reserving a one-texel border on every side.
-        var sheet = new Texture2D(256, 672, TextureFormat.RGBA32, false)
+        var sheet = new Texture2D(256, 768, TextureFormat.RGBA32, false)
         {
             name = "RuStore camp", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
@@ -185,16 +193,18 @@ public static partial class CampArt
         glass.Bar(1, 0, 1, 3, 'w');
         glass.Bar(0, 1, 3, 1, 'w');
         bulb = Add("Fairy light", glass, 3);
-        for (int kind = (int)CampKind.Barrel; kind < CampLayout.Kinds; kind++)
+        for (int kind = (int)CampKind.Barrel; kind < (int)CampKind.Portal; kind++)
         for (int style = 0; style < 4; style++)
         {
             var item = (CampKind)kind;
-            pieces[kind, style] = Add(item.ToString() + style, Ornament(item, style), 24);
+            int density = item == CampKind.Firepit ? 33 : item == CampKind.Barrel || item == CampKind.Woodpile ? 30 : 28;
+            pieces[kind, style] = Add(item.ToString() + style, Ornament(item, style), density);
             if (item == CampKind.Firepit)
                 for (int frame = 0; frame < fires.GetLength(1); frame++)
-                    fires[style, frame] = Add($"Flame {style}.{frame}", Ornament(item, style, frame), 24);
+                    fires[style, frame] = Add($"Flame {style}.{frame}", Ornament(item, style, frame), density);
         }
-        crystal = Add("Rift crystal", RiftStone(), 27);
+        for (int i = 0; i < portals.Length; i++) portals[i] = Add("Camp portal " + i, StoneArch(i), 32);
+        crystal = Add("Rift crystal", RiftStone(), 31);
         sheet.Apply(false, true);
         texture = sheet;
     }

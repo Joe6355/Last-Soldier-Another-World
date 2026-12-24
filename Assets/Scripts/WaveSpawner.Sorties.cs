@@ -246,6 +246,12 @@ public partial class WaveSpawner
             float d = ((Vector2)(target.position - arenaPlayer.transform.position)).sqrMagnitude;
             if (d < distance) { distance = d; nearest = target; }
         }
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (nearest != null && pointedObjective != null && pointedObjective != nearest &&
+            pointedObjective.gameObject.activeSelf && sortieTargets.Contains(pointedObjective) &&
+            Vector2.Distance(pointedObjective.position, arenaPlayer.transform.position) <= Mathf.Sqrt(distance) + 1f)
+            return pointedObjective;
+#endif
         return nearest;
     }
 
@@ -405,6 +411,9 @@ public partial class WaveSpawner
     private void LateUpdate()
     {
         if (ActiveArena != this && sortiePointer == null) return;
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        if (ActiveArena == this) KeepEnemiesAshore();
+#endif
         bool hunting = !arenaCleared && (sortie == Sortie.None || sortie == Sortie.Siege);
         Transform target = null;
         if (ActiveArena == this && CanTrackObjective)
@@ -474,6 +483,10 @@ public partial class WaveSpawner
 
     private void ClearSortie()
     {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        trackingBearing = false;
+        if (sortiePointer != null) sortiePointer.enabled = false;
+#endif
         if (sortiePointer != null) Destroy(sortiePointer.gameObject);
         sortiePointer = null;
         pointedObjective = null;
@@ -535,12 +548,12 @@ public partial class WaveSpawner
         sortiePointer.sprite = Resources.Load<Sprite>("Sorties/Pointer");
         sortiePointer.preserveAspect = true; sortiePointer.raycastTarget = false; sortiePointer.enabled = false;
 #if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-        // Pointer.png already has a dark pixel outline. Extra UI copies blur the arrowhead.
-        if (Rift) return;
-#endif
+        // The pixel-art pointer already has an outline.
+#else
         var outline = sortiePointer.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color32(12, 25, 21, 245);
         outline.effectDistance = new Vector2(3, -3);
+#endif
     }
 
     private void RefreshSortieHud()
@@ -641,6 +654,9 @@ public partial class WaveSpawner
 
     private void PointToSortieTarget(Transform target, bool hunting)
     {
+#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
+        GuideToObjective(target, hunting);
+#else
         if (sortieCamera == null || target == null || (Campfire && guardingFire && !arenaCleared))
         {
             sortiePointer.enabled = false;
@@ -659,20 +675,6 @@ public partial class WaveSpawner
         Vector2 delta = point - area.center;
         float ratio = Mathf.Max(Mathf.Abs(delta.x) / Mathf.Max(1, half.x), Mathf.Abs(delta.y) / Mathf.Max(1, half.y));
         sortiePointer.enabled = projected.z > 0f && (hunting ? !safe.Contains(point) : guide || ratio > 1f);
-#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-        if (Rift && !arenaCleared)
-        {
-            // A visible crystal is its own marker, even outside the central navigation box.
-            Vector2 uv = Rect.PointToNormalized(safe, point);
-            bool obscured = uv.y > .83f || uv.y < .06f || uv.x < .03f || uv.x > .97f ||
-                uv.x > .77f && uv.y < .59f || uv.x < .26f && uv.y < .36f;
-            if (!obscured)
-            {
-                pointedObjective = target;
-                sortiePointer.enabled = false;
-            }
-        }
-#endif
         if (!sortiePointer.enabled) return;
         sortiePointer.color = hunting ? new Color32(255, 153, 114, 255) : Color.white;
 
@@ -688,9 +690,6 @@ public partial class WaveSpawner
                 pointedObjective = target;
             }
             size = ObjectiveArrowSize * Mathf.SmoothStep(1f, 1.24f, (objectivePulseUntil - Time.unscaledTime) / ObjectiveArrowPulse);
-#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-            if (Rift && !arenaCleared) size *= .74f;
-#endif
             float gap = size * canvas.scaleFactor * .58f + safe.height * .035f;
             Vector2 above = point + Vector2.up * gap, below = point - Vector2.up * gap;
             Vector2 hero = sortieCamera.WorldToScreenPoint(arenaPlayer.transform.position);
@@ -704,19 +703,12 @@ public partial class WaveSpawner
                     area.center + Vector2.ClampMagnitude(marker - area.center, Mathf.Max(0f, delta.magnitude - gap));
             }
         }
-#if LAST_SOLDIER_RUSTORE && UNITY_ANDROID
-        if (Rift && !arenaCleared)
-        {
-            // A short compass needle at the player's shoulder cannot be mistaken for an enemy marker.
-            Vector2 origin = sortieCamera.WorldToScreenPoint(arenaPlayer.transform.position);
-            marker = origin + (point - origin).normalized * (Mathf.Min(safe.width, safe.height) * .112f);
-        }
-#endif
         rect.sizeDelta = Vector2.one * size;
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)rect.parent, marker,
             canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, out var position))
             rect.position = position;
         Vector2 direction = point - marker;
         rect.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+#endif
     }
 }

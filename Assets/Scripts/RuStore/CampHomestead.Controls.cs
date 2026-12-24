@@ -79,7 +79,9 @@ public sealed partial class CampHomestead
         }
         FindAction();
         Vector3 screen = view.WorldToViewportPoint(badge.transform.position);
-        bool outside = screen.x < .035f || screen.x > .965f || screen.y < .10f || screen.y > .93f;
+        bool guiding = compass.gameObject.activeSelf;
+        float pad = guiding ? .012f : 0;
+        bool outside = screen.x < .035f + pad || screen.x > .965f - pad || screen.y < .10f + pad || screen.y > .93f - pad;
         // The edge guide takes over before the floating sign gets clipped.
         if (badge.enabled == outside) badge.enabled = !outside;
         if (compass.gameObject.activeSelf != outside) compass.gameObject.SetActive(outside);
@@ -87,8 +89,10 @@ public sealed partial class CampHomestead
         {
             Vector2 d = (Vector2)screen - Vector2.one * .5f;
             var place = Vector2.one * .5f + d / Mathf.Max(Mathf.Abs(d.x) / .37f, Mathf.Abs(d.y) / .23f);
-            compass.anchorMin = compass.anchorMax = place;
-            needle.localEulerAngles = new Vector3(0, 0, Mathf.Atan2(d.y, d.x * view.aspect) * Mathf.Rad2Deg);
+            float angle = Mathf.Atan2(d.y, d.x * view.aspect) * Mathf.Rad2Deg;
+            float blend = guiding ? 1 - Mathf.Exp(-18 * Time.unscaledDeltaTime) : 1;
+            compass.anchorMin = compass.anchorMax = Vector2.Lerp(compass.anchorMin, place, blend);
+            needle.localEulerAngles = new Vector3(0, 0, Mathf.LerpAngle(needle.localEulerAngles.z, angle, blend));
         }
     }
 

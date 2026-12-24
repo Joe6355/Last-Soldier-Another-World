@@ -202,6 +202,13 @@ public sealed partial class CampHomestead : MonoBehaviour
             expected += added * CampLayout.Price(kind);
         }
         if (cost != expected) return false;
+        // The chest enclosure has no exit when the shortcut is packed away.
+        // Never leave the player sealed inside it after saving.
+        Vector2 centre = bodyCollider.bounds.center;
+        if (Layout.Count(CampKind.Portal) == 2 && ground.Route(next, Spawn, centre) == null &&
+            (next.Count(CampKind.Portal) != 2 || !next.pieces.Exists(p => p.kind == CampKind.Portal &&
+                ground.Route(next, centre, p.pos) != null)))
+            hero.TeleportPlayerHome();
         data.layout = next.Copy();
         Save(-cost);
         return true;

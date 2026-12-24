@@ -429,10 +429,20 @@ public static class RuStoreChecks
             Check(!marker.enabled, "No arrow covering combat inside the fire circle");
             return;
         }
-        var toward = (Vector2)Camera.main.WorldToScreenPoint(destination.position) - ScreenPoint(marker.rectTransform, Vector2.zero);
-        Check(marker.enabled && !marker.raycastTarget && marker.GetComponent<Outline>() != null
-            && marker.rectTransform.rect.width >= 84 && Get<Transform>(arena, "pointedObjective") == destination
-            && Vector2.Dot(marker.rectTransform.right, toward.normalized) > .98f, "Arrow points to " + destination.name);
+        var point = (Vector2)Camera.main.WorldToScreenPoint(destination.position);
+        var safe = Screen.safeArea;
+        float unit = Mathf.Min(safe.width, safe.height);
+        float inset = Mathf.Min(Mathf.Min(point.x - safe.xMin, safe.xMax - point.x),
+            Mathf.Min(point.y - safe.yMin, safe.yMax - point.y)) / unit;
+        Check(Get<Transform>(arena, "pointedObjective") == destination && !marker.raycastTarget &&
+            marker.GetComponent<Outline>() == null, "Single unobstructive marker for " + destination.name);
+        if (inset > .065f) Check(!marker.enabled, "No duplicate over a visible " + destination.name);
+        if (inset < .035f) Check(marker.enabled, "Offscreen marker for " + destination.name);
+        if (!marker.enabled) return;
+        var toward = (Vector2)(destination.position - player.transform.position);
+        float size = marker.rectTransform.rect.width * marker.canvas.scaleFactor / unit;
+        Check(size >= .06f && size <= .075f && Vector2.Dot(marker.rectTransform.right, toward.normalized) > .98f,
+            $"Compact arrow points to {destination.name}, projected size={size}, actual={marker.rectTransform.right}, expected={toward.normalized}");
     }
 
     static void CheckObjectiveLayout(WaveSpawner arena, string id)
@@ -528,6 +538,7 @@ public static class RuStoreChecks
 
     static void CheckSortieResultLayout(WaveSpawner arena, string russian, string english)
     {
+        Directory.CreateDirectory("Builds/RuStoreValidation/Previews");
         var text = Get<TMP_Text>(arena, "sortieHint");
         var banner = (RectTransform)text.transform.parent;
         var waveHud = Get<GameObject>(arena, "waveHudPanel").GetComponent<RectTransform>();
@@ -1152,8 +1163,8 @@ public static class RuStoreChecks
                     && hint.alignment == TextAlignmentOptions.Center, "Objective has a contrasting background that leaves touch input free");
                 var target = crystals[0];
                 var guide = Get<Image>(arena, "sortiePointer");
-                Check(guide.enabled && guide.rectTransform.rect.width >= 84f && guide.GetComponent<Outline>() != null && !guide.raycastTarget,
-                    "The crystal arrow is large, outlined and leaves touch input free");
+                Check(guide != null && guide.GetComponent<Outline>() == null && !guide.raycastTarget,
+                    "Use the native crystal arrow outline and leave touch input free");
                 var camera = Camera.main;
                 var original = target.transform.position;
                 var center = Screen.safeArea.center;
@@ -1161,9 +1172,8 @@ public static class RuStoreChecks
                 {
                     target.transform.position = camera.ScreenToWorldPoint(new Vector3(center.x, center.y, camera.WorldToScreenPoint(original).z));
                     Call(arena, "LateUpdate");
-                    var markerPoint = ScreenPoint(guide.rectTransform, Vector2.zero);
-                    Check(guide.enabled && Mathf.Abs(markerPoint.x - center.x) < 1f && markerPoint.y > center.y
-                        && guide.rectTransform.right.y < -.99f, "The arrow points down at the crystal when it enters the playfield");
+                    Check(!guide.enabled && Get<Transform>(arena, "pointedObjective") == target.transform,
+                        "A visible crystal is not covered by a second marker");
                 }
                 finally
                 {
@@ -1180,7 +1190,7 @@ public static class RuStoreChecks
                 Check(WaveSpawner.ClearedSorties == 0, "A physical arrow breaks a crystal without granting the stage reward");
                 var retargeted = Get<Transform>(arena, "pointedObjective");
                 Check(retargeted != null && crystals.Any(crystal => crystal.transform == retargeted)
-                    && Get<float>(arena, "objectivePulseUntil") > 0f, "Destroying the first crystal immediately highlights a remaining crystal without waiting for the HUD timer");
+                    && retargeted.gameObject.activeSelf, "Immediately select another live crystal without waiting for the HUD timer");
                 var pointer = Get<Image>(arena, "sortiePointer");
                 var position = ScreenPoint(pointer.rectTransform, Vector2.zero);
                 var safe = Screen.safeArea;
