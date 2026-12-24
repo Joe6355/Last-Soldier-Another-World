@@ -233,10 +233,10 @@ public sealed partial class RuStoreMenu
             var count = Label(row, id + "Quantity", "", .22f, .288f, .43f, .49f, 30);
             var submit = Tap(row, id, "", .045f, .048f, .955f, .252f, () => Preview(action, quantities[i]));
             var caption = submit.GetComponentInChildren<TMP_Text>();
+            int max = action == Deal.Buy ? Math.Min(limit, wallet / price) : limit;
             TapButton minus = null, plus = null, all = null;
             minus = Tap(row, id + "Minus", "−", .045f, .286f, .215f, .492f, () => Select(quantities[i] - 1));
             plus = Tap(row, id + "Plus", "+", .436f, .286f, .606f, .492f, () => Select(quantities[i] + 1));
-            int max = action == Deal.Buy ? Math.Min(limit, wallet / price) : limit;
             all = Tap(row, id + "All", action == Deal.Buy ? L("Макс.", "Max") : L("Все", "All"),
                 .63f, .286f, .955f, .492f, () => Select(max));
             void Select(int requested)

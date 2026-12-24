@@ -138,6 +138,11 @@ public static partial class HomesteadChecks
         home.Interact(home.Interaction);
         yield return 3;
         Shot("exchange", 854, 393);
+        Tap("MarketBuyAll");
+        int maximum = Mathf.Min(home.Balance / market.BuyPrice, market.BuyRemaining);
+        Expect(GameObject.Find("MarketBuyQuantity").GetComponentInChildren<TMP_Text>().text == maximum.ToString(),
+            "Maximum purchase fits the wallet");
+        Shot("maximum", 854, 393);
         Tap("MarketTabDinner");
         yield return 3;
         Shot("dinner", 854, 393);
