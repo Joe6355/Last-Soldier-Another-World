@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Persisted ordinals also index the inventory. Append new kinds at the end.
-public enum CampKind { Bed, Path, Fence, Gate, Bench, Lamp, Apple, Chicken }
+public enum CampKind { Bed, Path, Fence, Gate, Bench, Lamp, Apple, Chicken, Flowers }
 
 [Serializable]
 public sealed class CampPiece
@@ -29,20 +29,28 @@ public sealed class CampLayout
 {
     public List<CampPiece> pieces = new List<CampPiece>();
     // Owned includes deployed items. Removing one frees stock, never refunds coins.
-    public int[] owned = { 1, 8, 4, 1, 1, 0, 1, 1 };
+    public int[] owned = { 1, 8, 4, 1, 1, 0, 1, 1, 0 };
+    // Keep unmodified flowers on the native tilemap. A negative ID identifies a lifted cell.
+    public List<int> picked = new List<int>();
+    public bool importedRails;
 
-    public const int BedLimit = 2;
-    static readonly int[] limits = { BedLimit, 72, 72, 12, 8, 12, 12, 6 };
-    static readonly int[] prices = { 300, 8, 15, 25, 60, 150, 70, 35 };
+    public const int BedLimit = 10;
+    public const int Kinds = (int)CampKind.Flowers + 1;
+    internal static readonly string[] FlowerNames = { "sheet_40", "sheet_7", "sheet_15", "sheet_23", "sheet_31", "sheet_39",
+        "sheet_47", "sheet_55", "sheet_63", "sheet_71", "sheet_41" };
+    static readonly int[] limits = { BedLimit, 144, 160, 12, 8, 12, 12, 6, 512 };
+    static readonly int[] prices = { 300, 8, 15, 25, 60, 150, 70, 35, 0 };
     static readonly Vector2[] sizes = {
         new Vector2(1.5f, .94f), Vector2.one, new Vector2(1, .18f), new Vector2(1, .18f),
-        new Vector2(1.06f, .5f), new Vector2(.42f, .42f), new Vector2(.82f, .68f), new Vector2(.65f, .65f)
+        new Vector2(1.06f, .5f), new Vector2(.42f, .42f), new Vector2(.82f, .68f), new Vector2(.65f, .65f),
+        new Vector2(.32f, .32f)
     };
     internal static readonly Vector2[] Directions = { Vector2.right, Vector2.up, Vector2.left, Vector2.down };
 
     public static int Limit(CampKind kind) => limits[(int)kind];
     public static int Price(CampKind kind) => prices[(int)kind];
-    public static bool Solid(CampKind kind) => kind != CampKind.Gate && kind != CampKind.Path && kind != CampKind.Chicken;
+    public static bool Solid(CampKind kind) => kind != CampKind.Gate && kind != CampKind.Path &&
+        kind != CampKind.Chicken && kind != CampKind.Flowers;
     internal static bool Rail(CampKind kind) => kind == CampKind.Fence || kind == CampKind.Gate;
     internal static Vector2 End(int turn) => Directions[turn & 1] * .5f;
     public static Vector2 Size(CampKind kind, int turn)
@@ -73,12 +81,14 @@ public sealed class CampLayout
 
     public int Free(CampKind kind) => owned[(int)kind] - Count(kind);
     public CampLayout Copy() => new CampLayout {
+        picked = new List<int>(picked), importedRails = importedRails,
         owned = (int[])owned.Clone(), pieces = pieces.ConvertAll(piece => piece.Copy())
     };
 
     // Unchanged pieces are immutable for the lifetime of a draft. Copy only the
     // collection on drag, and the one modified piece (including its crop array).
     internal CampLayout Fork() => new CampLayout {
+        picked = new List<int>(picked), importedRails = importedRails,
         owned = (int[])owned.Clone(), pieces = new List<CampPiece>(pieces)
     };
 
@@ -90,8 +100,12 @@ public sealed class CampLayout
 
     internal static bool Overlap(CampPiece a, CampPiece b)
     {
+        if (a.kind != b.kind && (a.kind == CampKind.Flowers || b.kind == CampKind.Flowers)) return false;
         var half = (Size(a.kind, a.turn) + Size(b.kind, b.turn)) * .5f;
         var delta = a.pos - b.pos;
+        // A two-pixel transparent gutter should not block a path beside a bed.
+        if (a.kind != b.kind && !Rail(a.kind) && !Rail(b.kind) &&
+            (a.kind == CampKind.Path || b.kind == CampKind.Path)) half -= Vector2.one * (2f / 24);
         if (Mathf.Abs(delta.x) >= half.x - .001f || Mathf.Abs(delta.y) >= half.y - .001f) return false;
         // Corner posts meet at a shared endpoint. Parallel pieces and crossings still collide.
         if (Rail(a.kind) && Rail(b.kind) && ((a.turn ^ b.turn) & 1) != 0)
@@ -115,6 +129,7 @@ public sealed class CampLayout
 // once. The grid is only for traversal, placement itself uses exact world coordinates.
 public sealed class CampGround
 {
+    public readonly Dictionary<int, CampPiece> flowers = new Dictionary<int, CampPiece>();
     public readonly Rect bounds;
     readonly Func<Vector2, Vector2, string> terrain;
     readonly Func<Vector2, bool> walkable;
@@ -151,12 +166,18 @@ public sealed class CampGround
     public string Validate(CampLayout plan, CampLayout before = null, Func<string, string, string> text = null)
     {
         string L(string ru, string en) => text?.Invoke(ru, en) ?? ru;
-        var counts = new int[(int)CampKind.Chicken + 1];
+        var counts = new int[CampLayout.Kinds];
+        var picked = new HashSet<int>();
+        foreach (var id in plan.picked)
+            if (!flowers.ContainsKey(id) || !picked.Add(id)) return L("Проверьте цветы", "Check flowers");
+        if (plan.owned[(int)CampKind.Flowers] != picked.Count || plan.Free(CampKind.Flowers) < 0)
+            return L("Сначала уберите цветы с карты", "Pick up flowers on the map first");
         for (int i = 0; i < plan.pieces.Count; i++)
         {
             var p = plan.pieces[i];
-            if (p == null || (uint)p.kind >= counts.Length || (uint)p.turn > 3 || (uint)p.light > 2
-                || !bounds.Contains(p.pos)) return L("За границей участка", "Outside your land");
+            if (p == null || (uint)p.kind >= counts.Length || (uint)p.light > 2 ||
+                (uint)p.turn >= (p.kind == CampKind.Flowers ? CampLayout.FlowerNames.Length : 4) ||
+                !bounds.Contains(p.pos)) return L("За границей участка", "Outside your land");
             if (++counts[(int)p.kind] > CampLayout.Limit(p.kind))
                 return p.kind == CampKind.Bed ? L("Грядок не больше ", "Bed limit is ") + CampLayout.BedLimit :
                     L("Достигнут предел для этого предмета", "Item limit reached");
@@ -170,6 +191,10 @@ public sealed class CampGround
                 return L("За границей участка", "Outside your land");
             var error = terrain?.Invoke(p.pos, size);
             if (!string.IsNullOrEmpty(error)) return error;
+            if (p.kind == CampKind.Flowers)
+                foreach (var pair in flowers)
+                    if ((pair.Value.pos - p.pos).sqrMagnitude < .09f && !picked.Contains(pair.Key))
+                        return L("Здесь уже растут цветы", "Flowers already grow here");
             for (int j = 0; j < i; j++)
             {
                 var other = plan.pieces[j];
@@ -497,6 +522,11 @@ public sealed class CampDraft
         for (int i = 0; i < saved.owned.Length; i++)
         {
             var kind = (CampKind)i;
+            if (kind == CampKind.Flowers)
+            {
+                plan.owned[i] = plan.picked.Count;
+                continue;
+            }
             int buy = Mathf.Max(0, plan.Count(kind) - saved.owned[i]);
             plan.owned[i] = saved.owned[i] + buy;
             total += buy * CampLayout.Price(kind);
@@ -564,7 +594,8 @@ public sealed class CampDraft
     {
         Discard();
         var next = Plan.Fork();
-        if (!next.pieces.Remove(next.Find(id)))
+        if (id < 0 && ground.flowers.ContainsKey(id) && !next.picked.Contains(id)) next.picked.Add(id);
+        else if (!next.pieces.Remove(next.Find(id)))
         {
             Error = text("Предмет не найден", "Item not found");
             return false;
@@ -578,7 +609,12 @@ public sealed class CampDraft
         Underneath = Plan.Fork();
         if (moving != null)
         {
-            moving = Plan.Find(moving.id);
+            if (moving.id < 0 && !Plan.picked.Contains(moving.id) && ground.flowers.TryGetValue(moving.id, out var native))
+            {
+                moving = native;
+                Underneath.picked.Add(native.id);
+            }
+            else moving = Plan.Find(moving.id);
             if (moving == null || moving.kind != kind)
             {
                 Error = text("Предмет не найден", "Item not found");
@@ -594,7 +630,7 @@ public sealed class CampDraft
         else
         {
             var piece = moving?.Copy() ?? new CampPiece { kind = kind };
-            piece.turn = turn & 3;
+            piece.turn = kind == CampKind.Flowers ? turn : turn & 3;
             piece.light = light;
             piece.pos = to;
             if (rail && moving == null)
@@ -621,7 +657,7 @@ public sealed class CampDraft
         int id = lastId;
         foreach (var piece in preview)
         {
-            if (piece.id == 0 && moving == null && !Replacing) piece.id = ++id;
+            if (piece.id < 0 || piece.id == 0 && moving == null && !Replacing) piece.id = ++id;
             next.pieces.Add(piece);
         }
         if (preview.Count == 0)
@@ -629,12 +665,30 @@ public sealed class CampDraft
             Error = text("Участок уже проложен", "Section already placed");
             return false;
         }
+        if (Check(next)) return true;
+        // A diagonal stroke has two equally short elbows. Try the other
+        // bend when a building or a fence occupies the preferred one.
+        if (!path || !line || NextCost > coins || Mathf.Abs(to.x - from.x) < .5f ||
+            Mathf.Abs(to.y - from.y) < .5f) return false;
+        var first = preview.ToArray();
+        preview.Clear();
+        Trace(kind, from, to, true);
+        var alternate = Underneath.Fork();
+        id = lastId;
+        foreach (var piece in preview)
+        {
+            piece.id = ++id;
+            alternate.pieces.Add(piece);
+        }
+        if (preview.Count > 0 && Check(alternate)) return true;
+        preview.Clear();
+        preview.AddRange(first);
         return Check(next);
     }
 
     // Path tiles meet at centres one metre apart. Rails instead meet at the two
     // posts, so an L turn offsets the next segment by half a metre on both axes.
-    void Trace(CampKind kind, Vector2 from, Vector2 to)
+    void Trace(CampKind kind, Vector2 from, Vector2 to, bool alternate = false)
     {
         bool path = kind == CampKind.Path;
         bool anchored;
@@ -651,9 +705,26 @@ public sealed class CampDraft
                 to = end;
             }
             else if (!path) point = AlignPostToRoad(point);
+            else
+            {
+                // A stroke crossing a road midway must meet the existing
+                // tile centres, even when both fingers land away from it.
+                Vector2 bend = Mathf.Abs(to.y - from.y) > Mathf.Abs(to.x - from.x)
+                    ? new Vector2(from.x, to.y) : new Vector2(to.x, from.y);
+                float closest = 1.1f * 1.1f;
+                foreach (var old in Underneath.pieces)
+                {
+                    if (old.kind != CampKind.Path && old.kind != CampKind.Gate) continue;
+                    float gap = Mathf.Min(DistanceToLeg(old.pos, from, bend), DistanceToLeg(old.pos, bend, to));
+                    if (gap >= closest) continue;
+                    closest = gap;
+                    Vector2 offset = from - old.pos;
+                    point = old.pos + new Vector2(Mathf.Round(offset.x), Mathf.Round(offset.y));
+                }
+            }
         }
         var span = to - point;
-        bool vertical = Mathf.Abs(span.y) > Mathf.Abs(span.x);
+        bool vertical = (Mathf.Abs(span.y) > Mathf.Abs(span.x)) != alternate;
         int budget = CampLayout.Limit(kind) + 1;
         if (path) Append(point, vertical ? 1 : 0);
         for (int axis = 0; axis < 2; axis++, vertical = !vertical)
@@ -676,6 +747,13 @@ public sealed class CampDraft
                     && (path || (old.turn & 1) == turn) && (old.pos - pos).sqrMagnitude < .0001f) return;
             preview.Add(new CampPiece { kind = kind, pos = pos, turn = turn });
         }
+    }
+
+    static float DistanceToLeg(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var min = Vector2.Min(a, b);
+        var max = Vector2.Max(a, b);
+        return (p - Vector2.Max(min, Vector2.Min(max, p))).sqrMagnitude;
     }
 
     // A new fence stroke can start a few screen pixels off the nearby
@@ -701,7 +779,8 @@ public sealed class CampDraft
     Vector2 SnapPath(Vector2 pos, out bool matched)
     {
         var best = pos;
-        float radius = .35f * .35f;
+        const float reach = .58f;
+        float radius = reach * reach;
         foreach (var p in Underneath.pieces)
         {
             if (p.kind != CampKind.Path && p.kind != CampKind.Gate) continue;
@@ -709,7 +788,7 @@ public sealed class CampDraft
             if (p.kind == CampKind.Path)
                 foreach (var dir in CampLayout.Directions) Consider(pos, p.pos + dir, ref best, ref radius);
         }
-        matched = radius < .35f * .35f;
+        matched = radius < reach * reach;
         return best;
     }
 

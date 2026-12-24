@@ -180,7 +180,9 @@ public static partial class HomesteadChecks
         Place(CampKind.Path, new Vector2(-8.5f, -3), new Vector2(-9.5f, -3));
         Place(CampKind.Bed, alternate);
         Expect(editor.QaCost == 300 && editor.QaPlan.Free(CampKind.Path) == 7, "Starter path + second bed costs 300");
-        PreviewInvalid(new Vector2(5.04f, 2.6f), "Third bed denied");
+        Place(CampKind.Bed, new Vector2(5.04f, 2.6f));
+        Expect(editor.QaCost == 600, "Additional beds keep the existing price");
+        editor.QaAction("Undo");
         Place(CampKind.Bench, new Vector2(-13.9f, .74f));
         Move(new Vector2(-13.9f, .74f), new Vector2(-14.25f, .76f), true);
         editor.QaAction("Save");

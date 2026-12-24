@@ -4,11 +4,20 @@ using UnityEngine;
 /// <summary>Original camp artwork. One point-filtered atlas shared by the world, previews and UI.</summary>
 public static partial class CampArt
 {
+    // The red, blue and yellow groups, rose and clover on SampleScene's Decor layer.
+    static readonly Sprite[] flowers = new Sprite[CampLayout.FlowerNames.Length];
+    internal static int RegisterFlower(Sprite sprite)
+    {
+        int i = sprite == null ? -1 : System.Array.IndexOf(CampLayout.FlowerNames, sprite.name);
+        if (i >= 0) flowers[i] = sprite;
+        return i;
+    }
+
     static readonly Sprite[,] pieces = new Sprite[(int)CampKind.Chicken + 1, 4];
-    static readonly Sprite[] paths = new Sprite[16], crops = new Sprite[3], traders = new Sprite[2], houses = new Sprite[4], lamps = new Sprite[4];
+    static readonly Sprite[] paths = new Sprite[16], crops = new Sprite[3], traders = new Sprite[5], houses = new Sprite[4], lamps = new Sprite[4];
     static Sprite eastTrail, northTrail;
     static readonly Sprite[,] banks = new Sprite[2, 4];
-    static Sprite sign, seeds, glow, dash, chicken;
+    static Sprite sign, seeds, glow, dash, chicken, tentFlap;
     static RuntimeAnimatorController chickenController;
     static int chickenScene = -1;
     static Texture2D texture;
@@ -16,6 +25,7 @@ public static partial class CampArt
     public static Sprite Item(CampKind kind, int turn = 0, bool lit = false)
     {
         Prepare();
+        if (kind == CampKind.Flowers) return flowers[turn % flowers.Length];
         turn &= 3;
         if (kind == CampKind.Chicken) return Chicken();
         if (kind == CampKind.Lamp && lit) return lamps[turn];
@@ -54,6 +64,8 @@ public static partial class CampArt
     public static Sprite Verge(int variant, bool snow) { Prepare(); return banks[snow ? 1 : 0, variant & 3]; }
     public static Sprite Crop(int stage) { Prepare(); return crops[Mathf.Clamp(stage, 0, 2)]; }
     public static Sprite Trader(int frame) { Prepare(); return traders[frame & 1]; }
+    public static Sprite TraderSide(int frame) { Prepare(); return traders[2 + ((frame & 1) == 1 ? 1 : frame & 2)]; }
+    public static Sprite TentFlap { get { Prepare(); return tentFlap; } }
     public static Sprite House(bool lit, bool snow = true) { Prepare(); return houses[(snow ? 2 : 0) + (lit ? 1 : 0)]; }
     public static Sprite Sign { get { Prepare(); return sign; } }
     public static Sprite Seeds { get { Prepare(); return seeds; } }
@@ -86,7 +98,7 @@ public static partial class CampArt
     {
         if (texture != null) return;
         // Pack rows by height, reserving a one-texel border on every side.
-        var sheet = new Texture2D(256, 256, TextureFormat.RGBA32, false)
+        var sheet = new Texture2D(256, 288, TextureFormat.RGBA32, false)
         {
             name = "RuStore camp", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
@@ -127,6 +139,7 @@ public static partial class CampArt
         sign = Add("Cabbage sign", Marker(), 32);
         for (int i = 0; i < 4; i += 2) pieces[(int)CampKind.Bed, i] = Add("Bed" + i, Bed(i), 32);
         for (int i = 0; i < 2; i++) traders[i] = Add("Grocer" + i, Grocer(i), 32);
+        for (int i = 0; i < 3; i++) traders[2 + i] = Add("Grocer side " + i, GrocerSide(i), 32);
         for (int i = 0; i < 16; i++) paths[i] = Add("Footpath" + i, Trail(i), 24);
         eastTrail = Add("Worn trail E", Trail(5, true), 24);
         northTrail = Add("Worn trail N", Trail(10, true), 24);
@@ -142,6 +155,13 @@ public static partial class CampArt
         for (int season = 0; season < 2; season++)
         for (int i = 0; i < 4; i++)
             banks[season, i] = Add("Bank" + season + i, Bank(i, season == 1), 24);
+        var flap = new Tile(13, 12);
+        for (int i = 0; i < flap.height; i++)
+        {
+            int half = i / 2;
+            flap.Bar(6 - half, i, 1 + 2 * half, 1, i < 3 ? 'v' : i < 7 ? 'u' : 'y');
+        }
+        tentFlap = Add("Warm tent entrance", flap, 24);
         sheet.Apply(false, true);
         texture = sheet;
     }

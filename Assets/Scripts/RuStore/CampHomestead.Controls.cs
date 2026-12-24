@@ -175,6 +175,7 @@ public sealed partial class CampHomestead
             grazing.Add(sprite);
             sprite.forceRenderingOff = true;
         }
+        ShowSea();
         editor = new RuStoreMenu.CampEditor(safe, view, Layout, ground, Balance, Render, CommitLayout, RuStoreMenu.Close);
     }
 
@@ -185,6 +186,7 @@ public sealed partial class CampHomestead
         if (editor == null) return;
         var last = editor;
         editor = null;
+        if (sea != null) sea.gameObject.SetActive(false);
         safe = null;
         // The system back button can close the overlay without pressing Cancel.
         // CampEditor.Finish is idempotent, including the already-saved case.

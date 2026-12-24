@@ -145,8 +145,61 @@ public static partial class CampArt
             "....kclcllmk....",
             "......kkmk......",
             "........k.......");
+        Basket(p, 12, 12 - step);
+        return p;
+    }
+
+    // Right-facing walk. The boots pass under the coat between the two strides.
+    static Tile GrocerSide(int phase)
+    {
+        var p = new Tile(24, 29);
+        int bob = phase == 1 ? 0 : 1;
+        p.Disk(11, 26, 10, 2, ':');
+        int far = 7 + phase * 3, near = 12 - phase * 4;
+        p.Stamp(far, 22, "kNNk..", "kTTk..", "kDDdk.", "kDDDDk", "kkkkkk");
+        p.Stamp(near, 22 + bob, "kNNk..", "kTTk..", "kOTDk.", "kDDDDk", "kkkkkk");
+        p.Stamp(3, 11 + bob,
+            ".....kkkkkkk..",
+            "...kkuuuuvvvk.",
+            "..kvvuuvvvtTk.",
+            ".kefevvttTffk.",
+            ".keeffffgfeeek",
+            "kaeeffefgfeefk",
+            "keefffeggfeefk",
+            "keffgfeggfffgk",
+            "kffggfeggggggk",
+            "kfgkffggffggk.",
+            "kgggfffgfgfgk.",
+            "klcwwcwcwclk..",
+            ".kkllllllkk...",
+            "...kkkkkk.....");
+        p.Stamp(3, bob,
+            ".....kkkk.....",
+            "...kkeeeekk...",
+            "..keaeeeeefk..",
+            ".keaeeeeefffk.",
+            ".keeeeefffffk.",
+            "kkggggggggggkk",
+            "kcwccccccccclk",
+            "kcllllllllmmlk",
+            "klkTTTTTTTTTk.",
+            ".kmTTFTkFFkFk.",
+            ".kllTTTFFFFFTk",
+            "..kklTTccwFFk.",
+            "....kclllccck.",
+            ".....kkcllllk.",
+            ".......kkcllk.",
+            ".........kkk..");
+        Basket(p, 12, 12 + bob);
+        p.Stamp(5, 15 + bob, ".kkkk....", "keeeek...", "kafeefkk.", "keffeflck",
+            "kffggflck", ".kgggkTDk", "..kkk.kk.");
+        return p;
+    }
+
+    static void Basket(Tile p, int x, int y)
+    {
         // The load moves with the arm on the second step.
-        p.Stamp(13, 12 - step,
+        p.Stamp(x + 1, y,
             "...ggggg..",
             ".ggLWWLag.",
             "gaLLaGaLag",
@@ -154,7 +207,7 @@ public static partial class CampArt
             "gfeGLLageg",
             ".gfeeaeeg.",
             "..gggggg..");
-        p.Stamp(12, 17 - step,
+        p.Stamp(x, y + 5,
             ".dddddddddd.",
             "dYUUBUUUBUBd",
             "dOTBTOTBTOTd",
@@ -163,7 +216,6 @@ public static partial class CampArt
             ".dBBUBBBBdd.",
             "..dTTTDTdd..",
             "...ddddd....");
-        return p;
     }
 
     // Fallback for an isolated preview scene without the native Animals prefab.

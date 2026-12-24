@@ -87,7 +87,15 @@ public static class CampLayoutChecks
         corrupt.pieces[0].planted = new long[4];
         Check(Plain().Validate(corrupt, saved) != null, "cannot add crop slots");
         Check(draft.Preview(CampKind.Bed, default, Vector2.zero) && draft.NextCost == 300 && draft.Apply(), "second bed");
-        Check(!draft.Preview(CampKind.Bed, default, new Vector2(-2, 2)) && !draft.Apply(), "bed limit");
+        Check(draft.Preview(CampKind.Bed, default, new Vector2(-2, 2)) && draft.NextCost == 600, "third bed");
+        var farm = new CampDraft(new CampLayout(), Plain(), 3000);
+        for (int i = 0; i < 10; i++)
+        {
+            var pos = new Vector2(i % 5 * 2 - 4, i < 5 ? -2 : 2);
+            Check(farm.Preview(CampKind.Bed, pos, pos) && farm.Apply() && farm.Cost == 300 * i, "bed " + i);
+        }
+        Check(!farm.Preview(CampKind.Bed, default, Vector2.zero) && farm.Error.Contains("10") &&
+            !farm.Apply() && farm.Plan.Count(CampKind.Bed) == 10, "eleventh bed rejected");
         Check(!draft.Preview(CampKind.Apple, default, new Vector2(2, 2)) && !draft.Apply(), "overlap");
         Check(!draft.Preview(CampKind.Bench, default, new Vector2(5.7f, 0)), "outside footprint");
         var terrain = new CampGround(new Rect(-6, -6, 12, 12),
@@ -139,6 +147,19 @@ public static class CampLayoutChecks
         point = new Vector2(.08f, -.12f);
         Check(draft.Preview(CampKind.Gate, point, point) && draft.preview[0].pos == Vector2.zero
             && draft.Apply() && draft.Plan.Count(CampKind.Path) == 1, "place a gate over path without erasing it");
+        draft = new CampDraft(new CampLayout(), Plain(), 1000);
+        Check(draft.Preview(CampKind.Path, new Vector2(-3, 0), new Vector2(3, 0)) && draft.Apply(), "first road");
+        Check(draft.Preview(CampKind.Path, new Vector2(.42f,-3.18f), new Vector2(.42f,3.04f)) &&
+            draft.preview.Count == 6 && draft.Apply() && CampLayout.Sides(draft.Plan.pieces[3], draft.Plan.pieces) == 15,
+            "crossing snaps on the middle tile and charges only for new ground");
+        draft = new CampDraft(new CampLayout(), Plain(), 0);
+        Check(draft.Preview(CampKind.Bed, default, new Vector2(1, -2)) && draft.Apply(), "obstacle on preferred bend");
+        Check(draft.Preview(CampKind.Path, new Vector2(-2,-2), new Vector2(2,1)) &&
+            draft.preview[1].pos == new Vector2(-2,-1) && draft.Apply(), "take free elbow around bed");
+        draft = new CampDraft(new CampLayout(), Plain(), 100);
+        Check(draft.Preview(CampKind.Bed, default, default) && draft.Apply(), "bed beside a path");
+        Check(draft.Preview(CampKind.Path, new Vector2(-2,.93f), new Vector2(2,.93f)), "trail touches bed with clear pixels only");
+        Check(!draft.Preview(CampKind.Path, new Vector2(-2,.81f), new Vector2(2,.81f)), "painted road cannot cover the bed");
     }
 
     static void TouchJoins()

@@ -21,16 +21,17 @@ public static partial class HomesteadChecks
         hero.TeleportPlayerHome();
         yield return 8;
         int cash = home.Balance;
+        int existing = home.Layout.Count(CampKind.Fence);
         Tap("Arrange");
         yield return 2;
         Fence();
         Place(CampKind.Path, gate);
-        Expect(editor.QaPlan.Count(CampKind.Fence) == 9 && editor.QaPlan.Count(CampKind.Gate) == 1 &&
+        Expect(editor.QaPlan.Count(CampKind.Fence) == existing + 9 && editor.QaPlan.Count(CampKind.Gate) == 1 &&
             editor.QaCost == 75, "Enclosed 3 x 2 pen. Single segment replaced by gate");
         Place(CampKind.Chicken, bird);
         Choose(new Vector2(-12, -1.5f));
         editor.QaAction("Remove");
-        Expect(editor.QaError != null && editor.QaPlan.Count(CampKind.Fence) == 9, "Opening an occupied pen prevented");
+        Expect(editor.QaError != null && editor.QaPlan.Count(CampKind.Fence) == existing + 9, "Opening an occupied pen prevented");
         yield return 2;
         Shot("pen-warning");
         editor.QaAction("CancelPreview");

@@ -75,6 +75,7 @@ public sealed partial class CampHomestead
         sunlight = Color.Lerp(groundTint, Color.white, .38f);
         for (int i = 0; i < maps.Count; i++)
             if (maps[i] != null) maps[i].color = daylight[i] * groundTint;
+        TintSea();
         foreach (var prop in scenery)
             if (prop.art != null) prop.art.color = prop.normal * sunlight;
         for (int i = 0; i < edges.Count; i++)
@@ -87,6 +88,11 @@ public sealed partial class CampHomestead
         trader.color = Color.Lerp(sunlight, Color.white, .67f);
         houseLight.color = Gold * new Color(1, 1, 1, evening ? .55f : 0);
         doorLight.color = Gold * new Color(1, 1, 1, .16f + .54f * darkness);
+        if (tentEntry != null)
+        {
+            tentEntry.enabled = tentLight.enabled = evening;
+            tentLight.color = Gold * new Color(1, 1, 1, .34f + .47f * darkness);
+        }
         for (int i = 0; i < activeProps; i++) Shade(props[i]);
         RefreshCrops();
         MixSounds();
@@ -105,6 +111,11 @@ public sealed partial class CampHomestead
             if (lit) prop.glow.color = Gold * new Color(1, 1, 1, prop.ghost ? .23f : .19f + .51f * darkness);
         }
         Color tint = lit ? Color.white : sunlight;
+        if (prop.piece.kind == CampKind.Flowers)
+        {
+            prop.art.sharedMaterial = decorMap.GetComponent<UnityEngine.Tilemaps.TilemapRenderer>().sharedMaterial;
+            tint = groundTint;
+        }
         prop.art.color = !prop.ghost ? tint : prop.valid ?
             new Color(.72f, 1, .77f, .69f) : new Color(1, .32f, .28f, .74f);
     }

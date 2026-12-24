@@ -14,7 +14,7 @@ public sealed partial class RuStoreMenu
         Vector2 previousFocus, previousFrom, previousTo, down, last, viewport;
         float previousGap, nextDraw;
         const float MinZoom = 3f;
-        float MaxZoom => Mathf.Max(MinZoom, Mathf.Max(ground.bounds.height * .77f, ground.bounds.width * .55f / camera.aspect));
+        float MaxZoom => Mathf.Max(MinZoom, Mathf.Max(ground.bounds.height * .89f, ground.bounds.width * .55f / camera.aspect));
         Camera UiCamera => canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
         Vector2 Focus => RectTransformUtility.WorldToScreenPoint(UiCamera, playArea.TransformPoint(playArea.rect.center));
         bool OnField(Vector2 point) => RectTransformUtility.RectangleContainsScreenPoint(playArea, point, UiCamera);
@@ -74,8 +74,9 @@ public sealed partial class RuStoreMenu
         {
             var focus = World(Focus);
             var target = focus + shift;
-            target.x = Mathf.Clamp(target.x, ground.bounds.xMin, ground.bounds.xMax);
-            target.y = Mathf.Clamp(target.y, ground.bounds.yMin, ground.bounds.yMax);
+            // At full overview the island fits between the toolbars. Do not pan it out of view.
+            Vector2 half = ground.bounds.size * (.5f * Mathf.InverseLerp(MaxZoom, MaxZoom * .58f, camera.orthographicSize));
+            target = Vector2.Max(ground.bounds.center - half, Vector2.Min(ground.bounds.center + half, target));
             camera.transform.position += (Vector3)(target - focus);
             UpdateCursor();
         }
@@ -181,6 +182,24 @@ public sealed partial class RuStoreMenu
         {
             if (tool.HasValue)
             {
+                if (tool == CampKind.Flowers && moving == null && !hasPoint)
+                {
+                    var plant = Hit(start, true);
+                    if (plant != null)
+                    {
+                        Pick(CampKind.Flowers, plant);
+                        from = start;
+                        to = finish == start ? plant.pos : finish;
+                        Preview();
+                        return;
+                    }
+                    if (draft.Plan.Free(CampKind.Flowers) == 0)
+                    {
+                        Hint(CampHomestead.L("Нажмите на цветы, которые хотите перенести или убрать.",
+                            "Tap flowers to move or remove them."), Paper);
+                        return;
+                    }
+                }
                 from = start;
                 to = finish;
                 hasPoint = true;
@@ -196,13 +215,14 @@ public sealed partial class RuStoreMenu
             }
         }
 
-        CampPiece Hit(Vector2 point)
+        CampPiece Hit(Vector2 point, bool flowersOnly = false)
         {
             CampPiece nearest = null;
             float best = float.PositiveInfinity;
             float pad = Mathf.Clamp(camera.orthographicSize * .035f, .12f, .37f);
             foreach (var p in draft.Plan.pieces)
             {
+                if (flowersOnly && p.kind != CampKind.Flowers) continue;
                 var delta = point - p.pos;
                 var half = CampLayout.Size(p.kind, p.turn) * .5f;
                 if (Mathf.Abs(delta.x) > half.x + pad || delta.y < -half.y - pad
@@ -212,6 +232,16 @@ public sealed partial class RuStoreMenu
                 // still reaches the underlying tile.
                 if (p.kind == CampKind.Gate && Mathf.Abs((p.turn & 1) == 0 ? delta.y : delta.x) < .18f) distance = -.01f;
                 if (distance >= best) continue;
+                best = distance;
+                nearest = p;
+            }
+            if (nearest != null && !flowersOnly) return nearest;
+            float radius = Mathf.Min(.16f + pad, .38f);
+            foreach (var pair in ground.flowers)
+            {
+                var p = pair.Value;
+                float distance = (point - p.pos).sqrMagnitude;
+                if (distance > radius * radius || distance >= best || draft.Plan.picked.Contains(p.id)) continue;
                 best = distance;
                 nearest = p;
             }

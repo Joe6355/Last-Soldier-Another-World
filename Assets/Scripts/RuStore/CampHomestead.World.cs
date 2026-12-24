@@ -27,10 +27,10 @@ public sealed partial class CampHomestead
     readonly List<Rect> traderLane = new List<Rect>();
     internal int PastureRevision { get; private set; }
     readonly System.Random garden = new System.Random();
-    SpriteRenderer cabin, lantern, houseLight, doorLight, trader, badge;
+    SpriteRenderer cabin, lantern, houseLight, doorLight, tentEntry, tentLight, trader, badge;
     List<Vector2> route;
     int waypoint, stop, activeProps;
-    float rest;
+    float rest, stride;
     bool returning;
 
     SpriteRenderer SpriteAt(string title, Sprite sprite, Vector2 pos, float depth, Transform parent = null)
@@ -59,6 +59,15 @@ public sealed partial class CampHomestead
         lantern = SpriteAt("Porch lamp", CampArt.Item(CampKind.Lamp, 0, true), new Vector2(-10.34f, .95f), -3.24f);
         houseLight = Glow(cabin.transform, new Vector2(.46f, -.34f), 2.3f);
         doorLight = Glow(lantern.transform, new Vector2(0, .12f), 3.4f);
+        var tent = GameObject.Find("Camping");
+        if (tent != null && tent.TryGetComponent(out SpriteRenderer canvas))
+        {
+            // Opening centred on (81,117) of the native 160px tent, behind the shopkeeper.
+            Bounds bounds = canvas.bounds;
+            Vector2 entry = bounds.min + Vector3.Scale(bounds.size, new Vector3(81, 43) / 160f);
+            tentEntry = SpriteAt("Lit canvas", CampArt.TentFlap, entry, canvas.transform.position.z - .05f);
+            tentLight = Glow(tentEntry.transform, Vector2.down * .09f, 3.5f);
+        }
         foreach (Rect bank in Banks)
         for (int i = 0; i < bank.width; i++)
         {
@@ -74,6 +83,7 @@ public sealed partial class CampHomestead
 
     void Render(CampLayout plan, List<CampPiece> preview, bool valid)
     {
+        RenderFlowers(plan);
         activeProps = 0;
         tallProps.Clear();
         links.Clear();
@@ -90,7 +100,11 @@ public sealed partial class CampHomestead
             prop.valid = valid;
             prop.art.gameObject.SetActive(true);
             if (prop.bird != null) prop.bird.enabled = false;
-            float z = p.kind == CampKind.Path ? -2.22f : p.kind == CampKind.Chicken ? -3.6f :
+            bool flower = p.kind == CampKind.Flowers;
+            prop.art.transform.localScale = flower ? decorMap.transform.lossyScale : Vector3.one;
+            if (!flower && prop.art.sharedMaterial != cabin.sharedMaterial)
+                prop.art.sharedMaterial = cabin.sharedMaterial;
+            float z = flower ? -2.12f : p.kind == CampKind.Path ? -2.22f : p.kind == CampKind.Chicken ? -3.6f :
                 p.kind == CampKind.Gate ? -3.35f : -3 + .009f * p.pos.y;
             prop.art.transform.position = new Vector3(p.pos.x, p.pos.y + CampArt.Rise(p.kind), z);
             prop.art.flipX = false;
@@ -163,6 +177,7 @@ public sealed partial class CampHomestead
         route = null;
         stop = waypoint = 0;
         rest = 3.5f;
+        stride = 0;
         returning = evening;
         trader.transform.position = new Vector3(Door.x, Door.y, -3.72f);
         trader.sprite = CampArt.Trader(0);
@@ -232,8 +247,11 @@ public sealed partial class CampHomestead
         }
         Vector2 next = Vector2.MoveTowards(pos, route[waypoint], Time.deltaTime * (returning ? 1.35f : .82f));
         trader.transform.position = new Vector3(next.x, next.y, -3.72f);
-        trader.sprite = CampArt.Trader((int)(Time.time * 5));
-        if (Mathf.Abs(next.x - pos.x) > .001f) trader.flipX = next.x < pos.x;
+        Vector2 step = next - pos;
+        stride = Mathf.Repeat(stride + step.magnitude * 8, 4);
+        bool lateral = Mathf.Abs(step.x) > Mathf.Abs(step.y);
+        trader.sprite = lateral ? CampArt.TraderSide((int)stride) : CampArt.Trader((int)stride);
+        trader.flipX = lateral && step.x < 0;
         if (next != route[waypoint] || ++waypoint < route.Count) return;
         trader.sprite = CampArt.Trader(0);
         route = null;

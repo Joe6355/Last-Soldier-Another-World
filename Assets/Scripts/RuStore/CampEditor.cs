@@ -12,7 +12,8 @@ public sealed partial class RuStoreMenu
     public sealed partial class CampEditor
     {
         readonly string[] titles = { L("Грядка", "Bed"), L("Тропинка", "Path"), L("Забор", "Fence"), L("Калитка", "Gate"),
-            L("Скамья", "Bench"), L("Фонарь", "Lamp"), L("Яблоня", "Apple tree"), L("Курица", "Chicken") };
+            L("Скамья", "Bench"), L("Фонарь", "Lamp"), L("Яблоня", "Apple tree"), L("Курица", "Chicken"),
+            L("Цветы", "Flowers") };
         readonly string[] modes = { L("Авто вечером", "Auto at dusk"), L("Свет всегда", "Always on"), L("Свет выкл.", "Off") };
         static readonly Color32 green = new Color32(35, 68, 59, 255);
         static readonly Color32 denied = new Color32(255, 146, 121, 255);
@@ -79,7 +80,7 @@ public sealed partial class RuStoreMenu
             {
                 var kind = (CampKind)i;
                 float x = i / (float)titles.Length;
-                var key = Key(shelf, kind.ToString(), titles[i], x + .004f, x + .121f, () => Pick(kind));
+                var key = Key(shelf, kind.ToString(), titles[i], x + .004f, (i + 1f) / titles.Length - .004f, () => Pick(kind));
                 var label = key.GetComponentInChildren<TMP_Text>();
                 Place(label.transform, .02f, .274f, .98f, .55f);
                 label.fontSizeMax = 23;
@@ -101,7 +102,7 @@ public sealed partial class RuStoreMenu
             edits = new[] { rotate, light, remove, back, apply };
             Resize();
             Canvas.preWillRenderCanvases += Resize;
-            camera.orthographicSize = Mathf.Clamp(Mathf.Max(originalSize * 1.16f, ground.bounds.height * .32f), MinZoom, MaxZoom);
+            camera.orthographicSize = Mathf.Clamp(Mathf.Max(originalSize * 1.16f, 8.88f), MinZoom, MaxZoom);
             Pan((Vector2)originalPosition - World(Focus));
             ResetTool();
         }
@@ -155,6 +156,7 @@ public sealed partial class RuStoreMenu
         {
             int free = draft.Plan.Free(kind);
             if (free > 0) return L("В запасе ", "In stock ") + free;
+            if (kind == CampKind.Flowers) return L("С карты", "On map");
             if (draft.Plan.Count(kind) >= CampLayout.Limit(kind)) return L("Предел", "Limit");
             return CampLayout.Price(kind) + L(" монет", " coins");
         }
@@ -203,6 +205,8 @@ public sealed partial class RuStoreMenu
             tool = kind;
             moving = item;
             turn = item?.turn ?? 0;
+            if (kind == CampKind.Flowers && item == null && draft.Plan.Free(kind) > 0)
+                turn = ground.flowers[draft.Plan.picked[draft.Plan.picked.Count - 1]].turn;
             mode = item?.light ?? 0;
             hasPoint = item != null;
             if (hasPoint) from = to = item.pos;
@@ -213,6 +217,7 @@ public sealed partial class RuStoreMenu
             Enable(redo, false);
             Enable(save, false);
             rotate.gameObject.SetActive(kind != CampKind.Path && kind != CampKind.Chicken);
+            rotate.GetComponentInChildren<TMP_Text>(true).text = kind == CampKind.Flowers ? L("Вид", "Style") : L("Поворот", "Rotate");
             light.gameObject.SetActive(kind == CampKind.Lamp);
             remove.gameObject.SetActive(item != null);
             int visible = 0;
@@ -258,6 +263,9 @@ public sealed partial class RuStoreMenu
                 "Drag to move or confirm placement. Use two fingers to pan and zoom."), allowed);
             else if (line) Hint(L("Проведите линию по земле. Для обзора используйте два пальца.",
                 "Draw a line on the ground. Use two fingers to pan and zoom."), Paper);
+            else if (kind == CampKind.Flowers) Hint(draft.Plan.Free(kind) > 0
+                ? L("Выберите свободное место или нажмите на другие цветы.", "Choose a spot or tap other flowers.")
+                : L("Нажмите на цветы на карте, чтобы перенести их или убрать.", "Tap flowers on the map to move or remove them."), Paper);
             else if (kind == CampKind.Gate) Hint(L("Выберите место или нажмите на секцию забора для замены.",
                 "Choose a spot or tap a fence section to replace it."), Paper);
             else Hint(L("Укажите место на земле. Для обзора используйте два пальца.",
@@ -284,7 +292,7 @@ public sealed partial class RuStoreMenu
                 var delta = to - from;
                 to = from + new Vector2(-delta.y, delta.x);
             }
-            turn = (turn + 1) & 3;
+            turn = (turn + 1) % (tool == CampKind.Flowers ? CampLayout.FlowerNames.Length : 4);
             Preview();
         }
 

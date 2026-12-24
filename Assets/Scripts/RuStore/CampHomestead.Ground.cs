@@ -6,8 +6,8 @@ using UnityEngine.Tilemaps;
 public sealed partial class CampHomestead
 {
     // SampleScene's existing island is a flat tilemap. The narrow, visible
-    // terrace lips are no-build surfaces, not new walls or lethal triggers.
-    static readonly Rect Hill = Rect.MinMaxRect(-24, -20, 23, 7.75f);
+    // terrace lips can carry a trail but not a building or a bed.
+    static readonly Rect Hill = Rect.MinMaxRect(-25, -21, 23.8f, 19);
     static readonly Vector2 Spawn = new Vector2(-5.39f, -.99f);
     static readonly Vector2 Door = new Vector2(-9.5f, .04f);
     static readonly Vector2[] Walk = { Door, new Vector2(-5.5f, .04f), new Vector2(-2.7f, -2.6f),
@@ -22,12 +22,15 @@ public sealed partial class CampHomestead
         Cabin, new Rect(-2.81f, .59f, 2, 2.5f), new Rect(-.56f, .98f, 2.87f, 2.44f),
         new Rect(.14f, -.42f, 1.74f, 1.6f), new Rect(2.17f, -.87f, 1.86f, 2.4f),
         new Rect(12.35f, -1.21f, 2.45f, 3.43f), new Rect(16.55f, -1.21f, 2.45f, 3.43f),
-        new Rect(-24, -19.9f, 2.37f, 3.64f), new Rect(-10.58f, .31f, .48f, .56f)
+        new Rect(-24.9f, -19.9f, 3.27f, 3.64f), new Rect(-10.58f, .31f, .48f, .56f)
     };
     readonly List<Vector2> visits = new List<Vector2>();
     readonly List<Tilemap> maps = new List<Tilemap>();
     readonly HashSet<Vector2Int> blockedTiles = new HashSet<Vector2Int>();
     CampGround ground;
+    Tilemap terrainMap, decorMap, sea;
+    readonly Dictionary<int, (Vector3Int cell, TileBase tile)> flowerTiles = new Dictionary<int, (Vector3Int, TileBase)>();
+    readonly HashSet<int> hiddenFlowers = new HashSet<int>();
     int fixedVisits;
 
     static bool OnIsland(Vector2 p) => p.x >= -26 && p.x <= 25 && p.y >= -22 && p.y < 20;
@@ -47,16 +50,134 @@ public sealed partial class CampHomestead
         return plan;
     }
 
+    // Replace only the two wooden runs on this island. The four corner tiles of the
+    // large pen become shared posts. The other maps and the scene asset stay intact.
+    void ImportRails(Tilemap map)
+    {
+        for (int y = 8; y <= 18; y++)
+        for (int x = -24; x < 24; x++)
+        {
+            bool pen = x <= 0 && y <= 17 && (y == 8 || y == 17 || x == -24 || x == 0);
+            bool chest = x >= 16 && (y == 13 || x == 16 && y > 13);
+            if (!pen && !chest) continue;
+            var cell = new Vector3Int(x, y, 0);
+            switch (map.GetTile(cell)?.name)
+            {
+                case "sheet_72": case "sheet_73": case "sheet_74": case "sheet_80":
+                case "sheet_81": case "sheet_86": case "sheet_87": case "sheet_88":
+                    map.SetTile(cell, null);
+                    break;
+            }
+        }
+        if (map.TryGetComponent<TilemapCollider2D>(out var walls)) walls.ProcessTilemapChanges();
+        if (Layout.importedRails) return;
+        int id = 0;
+        foreach (var piece in Layout.pieces) id = Mathf.Max(id, piece.id);
+        void Run(float x, float y, int length, int turn)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                var pos = new Vector2(x, y) + CampLayout.Directions[turn] * (i + .5f);
+                Layout.pieces.Add(new CampPiece { id = ++id, kind = CampKind.Fence, turn = turn, pos = pos });
+            }
+            Layout.owned[(int)CampKind.Fence] += length;
+        }
+        Run(-23.5f, 8.5f, 24, 0);
+        Run(-23.5f, 17.5f, 24, 0);
+        Run(-23.5f, 8.5f, 9, 1);
+        Run(.5f, 8.5f, 9, 1);
+        Run(16.5f, 13, 7, 0);
+        Run(16.5f, 13, 6, 1);
+        Layout.importedRails = true;
+        Save();
+    }
+
+    void ReadFlowers(Tilemap map)
+    {
+        decorMap = map;
+        var first = map.WorldToCell(Hill.min);
+        var last = map.WorldToCell(Hill.max);
+        var area = new BoundsInt(first.x, first.y, 0, last.x - first.x + 1, last.y - first.y + 1, 1);
+        var native = map.GetTilesBlock(area);
+        int index = 0;
+        foreach (var cell in area.allPositionsWithin)
+        {
+            var tile = native[index++];
+            if (tile == null) continue;
+            Vector2 pos = map.GetCellCenterWorld(cell);
+            if (!Hill.Contains(pos)) continue;
+            int variety = CampArt.RegisterFlower(map.GetSprite(cell));
+            if (variety < 0) continue;
+            // Stable across loads, independent of the order the tilemaps were found.
+            int id = -1 - ((cell.y + 128) * 256 + cell.x + 128);
+            flowerTiles.Add(id, (cell, tile));
+            ground.flowers.Add(id, new CampPiece { id = id, kind = CampKind.Flowers, pos = pos, turn = variety });
+        }
+    }
+
+    void RenderFlowers(CampLayout plan)
+    {
+        foreach (int id in hiddenFlowers)
+        {
+            if (plan.picked.Contains(id)) continue;
+            var original = flowerTiles[id];
+            decorMap.SetTile(original.cell, original.tile);
+        }
+        hiddenFlowers.RemoveWhere(id => !plan.picked.Contains(id));
+        foreach (int id in plan.picked)
+            if (flowerTiles.TryGetValue(id, out var item) && hiddenFlowers.Add(id)) decorMap.SetTile(item.cell, null);
+    }
+
+    // The neighbouring arenas share the same Grid. Only the editor gets a
+    // non-colliding apron of the native water tile, outside the 49 x 40 island.
+    void ShowSea()
+    {
+        if (terrainMap == null) return;
+        if (sea == null)
+        {
+            var water = terrainMap.GetTile(new Vector3Int(-26, 0, 0));
+            if (water == null) return;
+            var obj = new GameObject("Camp water", typeof(Tilemap), typeof(TilemapRenderer));
+            obj.transform.SetParent(terrainMap.transform, false);
+            sea = obj.GetComponent<Tilemap>();
+            obj.GetComponent<TilemapRenderer>().sortingOrder = 12;
+            int x = Mathf.CeilToInt(36 * Mathf.Max(2.5f, view.aspect)) + 27;
+            var area = new BoundsInt(-x, -64, 0, x * 2, 128, 1);
+            var tiles = new TileBase[area.size.x * area.size.y];
+            int i = 0;
+            foreach (var c in area.allPositionsWithin)
+            {
+                if (c.x < -25 || c.x >= 24 || c.y < -21 || c.y >= 19)
+                    tiles[i] = water;
+                i++;
+            }
+            sea.SetTilesBlock(area, tiles);
+        }
+        sea.gameObject.SetActive(true);
+        TintSea();
+    }
+
+    void TintSea()
+    {
+        if (sea == null || !sea.gameObject.activeSelf) return;
+        sea.color = terrainMap.color;
+        sea.GetComponent<TilemapRenderer>().sharedMaterial = terrainMap.GetComponent<TilemapRenderer>().sharedMaterial;
+    }
+
     void Survey()
     {
+        Tilemap decor = null;
         // Sample collidable terrain once. Decorations and actors are not tile obstacles.
         foreach (var map in FindObjectsOfType<Tilemap>())
         {
             if (map.name.StartsWith("Crimson")) continue;
             maps.Add(map);
+            if (map.name == "Ground") terrainMap = map;
+            if (map.name == "Decor") decor = map;
+            if (map.name == "Barear (1)") ImportRails(map);
             if (!map.TryGetComponent<TilemapCollider2D>(out _)) continue;
             for (int x = -25; x <= 23; x++)
-            for (int y = -21; y <= 8; y++)
+            for (int y = -21; y < 19; y++)
                 if (map.HasTile(map.WorldToCell(new Vector3(x + .5f, y + .5f))))
                     blockedTiles.Add(new Vector2Int(x, y));
         }
@@ -70,6 +191,7 @@ public sealed partial class CampHomestead
         visits.Add(new Vector2(6, 7));         // northern lane
         fixedVisits = visits.Count;
         ground = new CampGround(Hill, Site, visits, CanWalk);
+        if (decor != null) ReadFlowers(decor);
     }
 
     static Rect Foot(Vector2 at, Vector2 size) => new Rect(at - size * .5f, size);
@@ -93,15 +215,22 @@ public sealed partial class CampHomestead
 
     string Site(Vector2 at, Vector2 size)
     {
-        var r = Foot(at, size);
-        if (r.Overlaps(Foot(Spawn, Vector2.one * .94f)))
+        bool path = size == Vector2.one;
+        bool flowers = size == CampLayout.Size(CampKind.Flowers, 0);
+        var r = Foot(at, path ? Vector2.one * (20f / 24) : size);
+        if (flowers) return null;
+        if (!path && r.Overlaps(Foot(Spawn, Vector2.one * .94f)))
             return L("Оставь место для возвращения", "Leave the arrival spot clear");
-        foreach (var bank in Banks)
-            if (r.Overlaps(bank)) return L("Здесь крутой склон", "This slope is too steep");
+        if (!path)
+            foreach (var bank in Banks)
+                if (r.Overlaps(bank)) return L("Здесь крутой склон", "This slope is too steep");
+        // The northeast portal and chest occupy a separate enclosure reached from PortalA.
+        if (!path && r.xMax > 16.65f && r.yMax > 13.2f)
+            return L("Оставь проход к порталу и сундуку", "Keep the portal and chest clear");
         for (int i = 0; i < FixedSites.Length; i++)
         {
             // The flat path may meet the edge of the original shop's carpet.
-            if (i == 3 && size == Vector2.one && r.yMax <= .51f) continue;
+            if (i == 3 && path && r.yMax <= .51f) continue;
             if (r.Overlaps(FixedSites[i])) return L("Здесь здание или проход", "Keep buildings and entrances clear");
         }
         if (Obstructed(r)) return L("На пути камень или ограда", "A rock or fence is in the way");

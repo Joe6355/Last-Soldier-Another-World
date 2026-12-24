@@ -106,12 +106,16 @@ public sealed partial class CampHomestead : MonoBehaviour
             catch (ArgumentException) { data = null; }
             // Preserve the original record on a malformed load. Never silently replace a harvest.
             if (data?.market == null || data.layout?.pieces == null ||
-                data.layout.owned == null || data.layout.owned.Length != (int)CampKind.Chicken + 1)
+                data.layout.owned == null || data.layout.owned.Length < (int)CampKind.Chicken + 1 ||
+                data.layout.owned.Length > CampLayout.Kinds)
             {
                 Debug.LogWarning("Cannot read the saved homestead. Leaving the original record intact.");
                 broken = true;
                 return;
             }
+            if (data.layout.owned.Length < CampLayout.Kinds)
+                Array.Resize(ref data.layout.owned, CampLayout.Kinds);
+            data.layout.picked ??= new List<int>();
         }
         ready = true;
         BindDash();
@@ -194,6 +198,7 @@ public sealed partial class CampHomestead : MonoBehaviour
         for (int i = 0; i < Layout.owned.Length; i++)
         {
             var kind = (CampKind)i;
+            if (kind == CampKind.Flowers) continue; // Only lifted native plants count, checked in Validate.
             int added = Mathf.Max(0, next.Count(kind) - Layout.owned[i]);
             if (next.owned[i] != Layout.owned[i] + added) return false;
             expected += added * CampLayout.Price(kind);
@@ -241,6 +246,7 @@ public sealed partial class CampHomestead : MonoBehaviour
             RestoreLight();
             Destroy(world);
         }
+        if (sea != null) Destroy(sea.gameObject);
         DisposeAmbience();
         if (hud != null) Destroy(hud.gameObject);
         if (skillButton != null) Destroy(skillButton.gameObject);
